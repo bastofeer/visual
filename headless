@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local ContentProvider = game:GetService("ContentProvider")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 
@@ -25,7 +26,9 @@ local COL = {
 	sub = Color3.fromRGB(255, 120, 130),
 }
 
-
+----------------------------------------------------------------
+-- Utilidades
+----------------------------------------------------------------
 local function tween(obj, tiempo, props, estilo, dir)
 	local tw = TweenService:Create(
 		obj,
@@ -100,11 +103,40 @@ local function hacerArrastrable(objetivo, manija)
 	end)
 end
 
-local avisar = function() end
+-- Padre seguro para la GUI (funciona mejor en juegos que limpian PlayerGui)
+local function obtenerPadreGui()
+	local ok, h = pcall(function()
+		return gethui and gethui()
+	end)
+	if ok and h then return h end
 
+	local ok2, core = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok2 and core then
+		local prueba = Instance.new("Folder")
+		local ok3 = pcall(function() prueba.Parent = core end)
+		prueba:Destroy()
+		if ok3 then return core end
+	end
 
+	return player:WaitForChild("PlayerGui")
+end
+
+local padreGui = obtenerPadreGui()
+
+-- Evita duplicados si se ejecuta dos veces
+for _, contenedor in ipairs({ padreGui, player:FindFirstChild("PlayerGui") }) do
+	if contenedor then
+		local viejo = contenedor:FindFirstChild("FranVisual")
+		if viejo then viejo:Destroy() end
+	end
+end
+
+----------------------------------------------------------------
+-- Headless (visual) - se reaplica al reaparecer
+----------------------------------------------------------------
 local headlessOn = false
-local cabezasConectadas = setmetatable({}, { __mode = "k" })
 
 local function limpiarCaras(head, valor)
 	for _, x in ipairs(head:GetChildren()) do
@@ -121,28 +153,21 @@ local function aplicarHeadless()
 	local valor = headlessOn and 1 or 0
 	head.Transparency = valor
 	limpiarCaras(head, valor)
+end
 
-	if headlessOn then
-		if not cabezasConectadas[head] then
-			cabezasConectadas[head] = head.ChildAdded:Connect(function(o)
-				if headlessOn and o:IsA("Decal") then
-					o.Transparency = 1
-				end
-			end)
-		end
-
-		task.spawn(function()
-			local t = os.clock()
-			while os.clock() - t < 2 and head.Parent and headlessOn do
-				head.Transparency = 1
-				limpiarCaras(head, 1)
-				task.wait(0.1)
-			end
-		end)
+local function mantenerHeadless()
+	if not headlessOn then return end
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if head then
+		if head.Transparency ~= 1 then head.Transparency = 1 end
+		limpiarCaras(head, 1)
 	end
 end
 
-
+----------------------------------------------------------------
+-- Korblox (visual) - R15 y R6, se reaplica al reaparecer
+----------------------------------------------------------------
 local korbloxOn = false
 local originalesKorblox = setmetatable({}, { __mode = "k" })
 
@@ -220,7 +245,28 @@ local function aplicarKorblox()
 	end
 end
 
+-- Comprueba que el juego no haya revertido el Korblox
+local function mantenerKorblox()
+	if not korbloxOn then return end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
 
+	if hum.RigType == Enum.HumanoidRigType.R15 then
+		local p = char:FindFirstChild("RightLowerLeg")
+		if p and p:IsA("MeshPart") and not string.find(p.MeshId, "902942093", 1, true) then
+			task.spawn(aplicarKorblox)
+		end
+	else
+		if not char:FindFirstChild("PhantomShell") then
+			task.spawn(aplicarKorblox)
+		end
+	end
+end
+
+----------------------------------------------------------------
+-- Animaciones del personaje (solo R15, solo en tu cliente)
+----------------------------------------------------------------
 local PACKS = {
 	{ nombre = "Mage",
 		idle1 = 707742142, idle2 = 707855907, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
@@ -292,15 +338,8 @@ local function aplicarPack(pack)
 	local animate = char and (char:FindFirstChild("Animate") or char:WaitForChild("Animate", 5))
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 
-	if not animate or not hum then
-		avisar("Personaje no listo")
-		return false
-	end
-
-	if pack and hum.RigType ~= Enum.HumanoidRigType.R15 then
-		avisar("Las animaciones necesitan R15")
-		return false
-	end
+	if not animate or not hum then return false end
+	if pack and hum.RigType ~= Enum.HumanoidRigType.R15 then return false end
 
 	originalesAnim[animate] = originalesAnim[animate] or {}
 	local guardados = originalesAnim[animate]
@@ -332,7 +371,23 @@ local function aplicarPack(pack)
 	return true
 end
 
+-- Comprueba que el juego no haya devuelto las animaciones originales
+local function mantenerPack()
+	if not packActual or aplicandoPack then return end
+	local char = player.Character
+	local animate = char and char:FindFirstChild("Animate")
+	if not animate then return end
 
+	local walk = animate:FindFirstChild("walk")
+	local anim = walk and walk:FindFirstChild("WalkAnim")
+	if anim and anim.AnimationId ~= "rbxassetid://" .. packActual.walk then
+		task.spawn(aplicarPack, packActual)
+	end
+end
+
+----------------------------------------------------------------
+-- Salto propio (el Animate del juego a veces ignora el cambio)
+----------------------------------------------------------------
 local conexionSalto = nil
 local cachePistasSalto = {}
 local pistaSaltoActual = nil
@@ -379,7 +434,9 @@ local function configurarSalto(char)
 	end)
 end
 
-
+----------------------------------------------------------------
+-- Reaplicar al reaparecer (rápido, todo en paralelo)
+----------------------------------------------------------------
 local function reaplicarTodo()
 	if headlessOn then task.spawn(aplicarHeadless) end
 	if korbloxOn then task.spawn(aplicarKorblox) end
@@ -394,29 +451,33 @@ player.CharacterAdded:Connect(function(char)
 	-- Inmediato
 	reaplicarTodo()
 
-	-- Refuerzos cortos por si el juego carga la ropa/animaciones después
+	-- Refuerzos por si el juego carga la ropa/animaciones después (MVS)
 	task.delay(0.3, reaplicarTodo)
 	task.delay(1, reaplicarTodo)
+	task.delay(2.5, reaplicarTodo)
 end)
 
 if player.Character then
 	task.spawn(configurarSalto, player.Character)
 end
 
+----------------------------------------------------------------
+-- GUI
+----------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "FranVisual"
 screenGui.ResetOnSpawn = false
 screenGui.DisplayOrder = 999999
 screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = player:WaitForChild("PlayerGui")
+screenGui.Parent = padreGui
 
 local POS_BASE = UDim2.new(0.5, 0, 0.5, 0)
 
 local main = Instance.new("CanvasGroup")
 main.Name = "Principal"
 main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.Size = UDim2.fromOffset(380, 500)
+main.Size = UDim2.fromOffset(380, 440)
 main.Position = POS_BASE
 main.BackgroundColor3 = COL.fondo
 main.BackgroundTransparency = T_FONDO
@@ -535,7 +596,7 @@ local PAG_X, PAG_Y = 16, 126
 
 local function crearPagina()
 	local p = Instance.new("CanvasGroup")
-	p.Size = UDim2.new(1, -32, 0, 338)
+	p.Size = UDim2.new(1, -32, 0, 300)
 	p.Position = UDim2.fromOffset(PAG_X, PAG_Y)
 	p.BackgroundTransparency = 1
 	p.BorderSizePixel = 0
@@ -656,12 +717,9 @@ crearInterruptor(paginaItems, "KorbloxVisual", 90, function(valor)
 	return true
 end)
 
-local nota = crearTexto(paginaItems, "Los items son solo visuales: nadie más los ve.",
-	UDim2.new(1, 0, 0, 40), COL.sub, Enum.Font.Gotham, 13)
-nota.Position = UDim2.fromOffset(4, 176)
-nota.TextWrapped = true
-nota.TextYAlignment = Enum.TextYAlignment.Top
-
+----------------------------------------------------------------
+-- Página de animaciones (con buscador)
+----------------------------------------------------------------
 local buscador = Instance.new("TextBox")
 buscador.Size = UDim2.new(1, 0, 0, 38)
 buscador.Position = UDim2.fromOffset(0, 0)
@@ -770,16 +828,12 @@ for i, entrada in ipairs(entradas) do
 
 		local valido = true
 		if entrada.pack then
-			avisar("Cargando...")
 			valido = validarPack(entrada.pack)
 		end
 
-		if not valido then
-			avisar(entrada.nombre .. " no está disponible")
-		elseif aplicarPack(entrada.pack) then
+		if valido and aplicarPack(entrada.pack) then
 			packActual = entrada.pack
 			marcarPack(entrada.nombre)
-			avisar(entrada.nombre .. " aplicada")
 		end
 
 		aplicandoPack = false
@@ -797,26 +851,21 @@ buscador:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
--- Aviso inferior
-local avisoLabel = crearTexto(main, "", UDim2.new(1, -32, 0, 20),
-	COL.sub, Enum.Font.GothamMedium, 13, Enum.TextXAlignment.Center)
-avisoLabel.Position = UDim2.fromOffset(16, 472)
-avisoLabel.TextTransparency = 1
+----------------------------------------------------------------
+-- Mantener los efectos (MVS puede revertirlos en partida)
+----------------------------------------------------------------
+task.spawn(function()
+	while screenGui.Parent do
+		task.wait(0.5)
+		pcall(mantenerHeadless)
+		pcall(mantenerKorblox)
+		pcall(mantenerPack)
+	end
+end)
 
-local avisoId = 0
-avisar = function(texto)
-	avisoId += 1
-	local id = avisoId
-	avisoLabel.Text = texto
-	avisoLabel.TextTransparency = 0
-	task.delay(3, function()
-		if id == avisoId then
-			tween(avisoLabel, 0.4, { TextTransparency = 1 })
-		end
-	end)
-end
-
-
+----------------------------------------------------------------
+-- Mostrar / ocultar
+----------------------------------------------------------------
 local visible = false
 
 local function mostrarVentana()
