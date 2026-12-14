@@ -8,6 +8,11 @@ local player = Players.LocalPlayer
 local TECLA_MOSTRAR = Enum.KeyCode.RightControl
 local ESCALA = 0.78 -- tamaño de la GUI (1 = original)
 
+-- Transparencias de la GUI (0 = sólido, 1 = invisible)
+local T_FONDO = 0.45
+local T_BARRA = 0.4
+local T_TARJETA = 0.4
+
 local COL = {
 	fondo = Color3.fromRGB(16, 10, 12),
 	barra = Color3.fromRGB(28, 14, 18),
@@ -429,6 +434,7 @@ main.AnchorPoint = Vector2.new(0.5, 0.5)
 main.Size = UDim2.fromOffset(380, 500)
 main.Position = POS_BASE
 main.BackgroundColor3 = COL.fondo
+main.BackgroundTransparency = T_FONDO
 main.BorderSizePixel = 0
 main.GroupTransparency = 1
 main.Parent = screenGui
@@ -462,6 +468,7 @@ TweenService:Create(
 local cabecera = Instance.new("Frame")
 cabecera.Size = UDim2.new(1, 0, 0, 64)
 cabecera.BackgroundColor3 = COL.barra
+cabecera.BackgroundTransparency = T_BARRA
 cabecera.BorderSizePixel = 0
 cabecera.Parent = main
 
@@ -469,7 +476,7 @@ local titulo = crearTexto(cabecera, "", UDim2.new(1, -130, 0, 28),
 	COL.texto, Enum.Font.GothamBold, 22)
 titulo.Position = UDim2.fromOffset(20, 10)
 
-local subtitulo = crearTexto(cabecera, "Headless", UDim2.new(1, -130, 0, 18),
+local subtitulo = crearTexto(cabecera, "by franboliviano", UDim2.new(1, -130, 0, 18),
 	COL.sub, Enum.Font.GothamMedium, 13)
 subtitulo.Position = UDim2.fromOffset(20, 38)
 
@@ -488,6 +495,7 @@ local botonX = Instance.new("TextButton")
 botonX.Size = UDim2.fromOffset(80, 32)
 botonX.Position = UDim2.new(1, -96, 0, 16)
 botonX.BackgroundColor3 = COL.off
+botonX.BackgroundTransparency = 0.2
 botonX.Text = "Cerrar"
 botonX.TextColor3 = COL.texto
 botonX.Font = Enum.Font.GothamBold
@@ -597,6 +605,7 @@ local function crearInterruptor(padre, texto, posY, alCambiar)
 	tarjeta.Size = UDim2.new(1, 0, 0, 72)
 	tarjeta.Position = UDim2.fromOffset(0, posY)
 	tarjeta.BackgroundColor3 = COL.tarjeta
+	tarjeta.BackgroundTransparency = T_TARJETA
 	tarjeta.Text = ""
 	tarjeta.AutoButtonColor = false
 	tarjeta.Parent = padre
@@ -675,6 +684,7 @@ local buscador = Instance.new("TextBox")
 buscador.Size = UDim2.new(1, 0, 0, 38)
 buscador.Position = UDim2.fromOffset(0, 0)
 buscador.BackgroundColor3 = COL.tarjeta
+buscador.BackgroundTransparency = T_TARJETA
 buscador.Text = ""
 buscador.PlaceholderText = "Buscar animación..."
 buscador.PlaceholderColor3 = COL.sub
@@ -741,6 +751,7 @@ for i, entrada in ipairs(entradas) do
 	b.Size = UDim2.new(1, -10, 0, 44)
 	b.LayoutOrder = i
 	b.BackgroundColor3 = COL.tarjeta
+	b.BackgroundTransparency = T_TARJETA
 	b.Text = ""
 	b.AutoButtonColor = false
 	b.Parent = lista
