@@ -51,7 +51,7 @@ end
 ----------------------------------------------------------------
 local Window = WindUI:CreateWindow({
     Title = "Fran MVS",
-    Author = "Fran MVS",
+    Author = "Animation , Visual , Sounds V1",
     Folder = "Nexvyr_WindUI",
     Acrylic = false,
     Transparent = false,
@@ -75,12 +75,10 @@ local Window = WindUI:CreateWindow({
 
 pcall(function() Window:SetToggleKey(Enum.KeyCode.RightControl) end)
 
-local MainSection = Window:Section({ Title = "Visuales", Icon = "solar:star-bold", Opened = true })
-
 local Tabs = {
-    Items = MainSection:Tab({ Title = "Items", Icon = "solar:crown-star-bold" }),
-    Animaciones = MainSection:Tab({ Title = "Animaciones", Icon = "solar:smile-circle-bold" }),
-    Sonidos = MainSection:Tab({ Title = "Sonidos", Icon = "solar:speaker-bold" }),
+    Items = Window:Tab({ Title = "Items", Icon = "solar:crown-star-bold" }),
+    Animaciones = Window:Tab({ Title = "Animaciones", Icon = "solar:smile-circle-bold" }),
+    Sonidos = Window:Tab({ Title = "Sonidos", Icon = "solar:speaker-bold" }),
 }
 
 ----------------------------------------------------------------
@@ -334,61 +332,14 @@ local function mantenerPack()
 
     local walk = animate:FindFirstChild("walk")
     local anim = walk and walk:FindFirstChild("WalkAnim")
-    if anim and anim.AnimationId ~= "rbxassetid://" .. packActual.walk then
+    local jump = animate:FindFirstChild("jump")
+    local animSalto = jump and jump:FindFirstChild("JumpAnim")
+
+    local walkRevertido = anim and anim.AnimationId ~= "rbxassetid://" .. packActual.walk
+    local saltoRevertido = animSalto and animSalto.AnimationId ~= "rbxassetid://" .. packActual.jump
+    if walkRevertido or saltoRevertido then
         task.spawn(aplicarPack, packActual)
     end
-end
-
-----------------------------------------------------------------
--- Salto propio (el Animate del juego a veces ignora el cambio)
-----------------------------------------------------------------
-local conexionSalto = nil
-local cachePistasSalto = {}
-local pistaSaltoActual = nil
-
-local function configurarSalto(char)
-    if conexionSalto then conexionSalto:Disconnect() end
-    cachePistasSalto = {}
-    pistaSaltoActual = nil
-
-    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
-    if not hum then return end
-
-    conexionSalto = hum.StateChanged:Connect(function(_, nuevo)
-        if nuevo == Enum.HumanoidStateType.Jumping then
-            if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 then return end
-
-            -- Con un arma/herramienta equipada no tocamos nada
-            if char:FindFirstChildOfClass("Tool") then return end
-
-            local animator = hum:FindFirstChildOfClass("Animator")
-            if not animator then return end
-
-            if pistaSaltoActual then pistaSaltoActual:Stop(0.1) end
-
-            local pista = cachePistasSalto[packActual.nombre]
-            if not pista then
-                local a = Instance.new("Animation")
-                a.AnimationId = "rbxassetid://" .. packActual.jump
-                local okLoad, cargada = pcall(function()
-                    return animator:LoadAnimation(a)
-                end)
-                if not okLoad or not cargada then return end
-                cargada.Priority = Enum.AnimationPriority.Core
-                cargada.Looped = false
-                cachePistasSalto[packActual.nombre] = cargada
-                pista = cargada
-            end
-
-            pistaSaltoActual = pista
-            pista:Play(0.1)
-        elseif nuevo ~= Enum.HumanoidStateType.Freefall then
-            if pistaSaltoActual then
-                pistaSaltoActual:Stop(0.15)
-                pistaSaltoActual = nil
-            end
-        end
-    end)
 end
 
 ----------------------------------------------------------------
@@ -399,11 +350,6 @@ local function sincronizarArma()
     local tiene = char ~= nil and char:FindFirstChildOfClass("Tool") ~= nil
     if tiene == armaEquipada then return end
     armaEquipada = tiene
-
-    if pistaSaltoActual then
-        pistaSaltoActual:Stop(0)
-        pistaSaltoActual = nil
-    end
 
     if packActual and not aplicandoPack then
         local objetivo = nil
@@ -432,8 +378,6 @@ local function reaplicarTodo()
 end
 
 player.CharacterAdded:Connect(function(char)
-    task.spawn(configurarSalto, char)
-
     char:WaitForChild("Humanoid", 10)
 
     armaEquipada = false
@@ -448,7 +392,6 @@ player.CharacterAdded:Connect(function(char)
 end)
 
 if player.Character then
-    task.spawn(configurarSalto, player.Character)
     conectarArmas(player.Character)
 end
 
