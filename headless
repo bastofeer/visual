@@ -1,137 +1,87 @@
 local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-local ContentProvider = game:GetService("ContentProvider")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local player = Players.LocalPlayer
+while not player do task.wait() player = Players.LocalPlayer end
 
-local TECLA_MOSTRAR = Enum.KeyCode.RightControl
-local ESCALA = 0.78 -- tamaño de la GUI (1 = original)
+----------------------------------------------------------------
+-- Cargar WindUI (con caché de 24 h)
+----------------------------------------------------------------
+local WindUI
+local _version = "1.6.66"
+local uiFileName = "WindUI_Cache_v" .. _version .. ".txt"
+local timeFileName = "WindUI_Cache_v" .. _version .. "_Time.txt"
 
--- Transparencias de la GUI (0 = sólido, 1 = invisible)
-local T_FONDO = 0.45
-local T_BARRA = 0.4
-local T_TARJETA = 0.4
+local ok, result = pcall(function()
+    local cacheValido = false
+    if isfile and isfile(timeFileName) and readfile then
+        local savedTime = tonumber(readfile(timeFileName))
+        if savedTime and (os.time() - savedTime) < 86400 then
+            cacheValido = true
+        end
+    end
+    if cacheValido and isfile and isfile(uiFileName) then
+        local fn = loadstring(readfile(uiFileName))
+        if fn then
+            return fn()
+        elseif delfile then
+            pcall(delfile, uiFileName)
+            pcall(delfile, timeFileName)
+        end
+    end
+    local codigoUi = game:HttpGet("https://github.com/Footagesus/WindUI/releases/download/" .. _version .. "/main.lua")
+    if writefile then
+        writefile(uiFileName, codigoUi)
+        writefile(timeFileName, tostring(os.time()))
+    end
+    return loadstring(codigoUi)()
+end)
 
-local COL = {
-	fondo = Color3.fromRGB(16, 10, 12),
-	barra = Color3.fromRGB(28, 14, 18),
-	tarjeta = Color3.fromRGB(38, 18, 24),
-	tarjetaHover = Color3.fromRGB(54, 24, 32),
-	acento = Color3.fromRGB(230, 25, 45),
-	acento2 = Color3.fromRGB(255, 85, 85),
-	off = Color3.fromRGB(80, 48, 56),
-	texto = Color3.fromRGB(255, 255, 255),
-	sub = Color3.fromRGB(255, 120, 130),
+if ok and result and type(result) == "table" then
+    WindUI = result
+else
+    warn("Error al cargar WindUI: " .. tostring(result))
+    return
+end
+
+----------------------------------------------------------------
+-- Ventana
+----------------------------------------------------------------
+local Window = WindUI:CreateWindow({
+    Title = "KEVEN HUB",
+    Author = "KEVEN HUB",
+    Folder = "Nexvyr_WindUI",
+    Acrylic = false,
+    Transparent = false,
+    NewElements = true,
+    HideSearchBar = false,
+    Background = "rbxthumb://type=Asset&id=14653905878&w=420&h=420",
+    BackgroundImageTransparency = 0.35,
+    OpenButton = {
+        Title = "KEVEN HUB",
+        Icon = "rbxthumb://type=Asset&id=118232139384203&w=420&h=420",
+        IconSize = 9,
+        CornerRadius = UDim.new(1),
+        StrokeThickness = 2,
+        Enabled = true,
+        Draggable = true,
+        Scale = 0.9,
+        Color = ColorSequence.new(Color3.fromHex("#110070"), Color3.fromHex("#300364"))
+    },
+    Topbar = { Height = 44, ButtonsType = "Default" }
+})
+
+pcall(function() Window:SetToggleKey(Enum.KeyCode.RightControl) end)
+
+local MainSection = Window:Section({ Title = "Visuales", Icon = "solar:star-bold", Opened = true })
+
+local Tabs = {
+    Items = MainSection:Tab({ Title = "Items", Icon = "solar:crown-star-bold" }),
+    Animaciones = MainSection:Tab({ Title = "Animaciones", Icon = "solar:smile-circle-bold" }),
+    Sonidos = MainSection:Tab({ Title = "Sonidos", Icon = "solar:speaker-bold" }),
 }
-
-----------------------------------------------------------------
--- Utilidades
-----------------------------------------------------------------
-local function tween(obj, tiempo, props, estilo, dir)
-	local tw = TweenService:Create(
-		obj,
-		TweenInfo.new(tiempo, estilo or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
-		props
-	)
-	tw:Play()
-	return tw
-end
-
-local function redondear(obj, radio)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radio)
-	c.Parent = obj
-	return c
-end
-
-local function crearTexto(padre, texto, tam, color, fuente, tamano, alineacion)
-	local l = Instance.new("TextLabel")
-	l.Size = tam
-	l.BackgroundTransparency = 1
-	l.Text = texto
-	l.TextColor3 = color
-	l.Font = fuente
-	l.TextSize = tamano
-	l.TextXAlignment = alineacion or Enum.TextXAlignment.Left
-	l.Parent = padre
-	return l
-end
-
-local function efectoPresion(boton)
-	local escala = Instance.new("UIScale")
-	escala.Parent = boton
-	boton.MouseButton1Down:Connect(function()
-		tween(escala, 0.08, { Scale = 0.96 })
-	end)
-	boton.MouseButton1Up:Connect(function()
-		tween(escala, 0.15, { Scale = 1 }, Enum.EasingStyle.Back)
-	end)
-	boton.MouseLeave:Connect(function()
-		tween(escala, 0.15, { Scale = 1 })
-	end)
-end
-
-local function hacerArrastrable(objetivo, manija)
-	local arrastrando, inicio, posInicial = false, nil, nil
-
-	manija.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			arrastrando = true
-			inicio = input.Position
-			posInicial = objetivo.Position
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					arrastrando = false
-				end
-			end)
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if arrastrando and (input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			local delta = input.Position - inicio
-			objetivo.Position = UDim2.new(
-				posInicial.X.Scale, posInicial.X.Offset + delta.X,
-				posInicial.Y.Scale, posInicial.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
-
--- Padre seguro para la GUI (funciona mejor en juegos que limpian PlayerGui)
-local function obtenerPadreGui()
-	local ok, h = pcall(function()
-		return gethui and gethui()
-	end)
-	if ok and h then return h end
-
-	local ok2, core = pcall(function()
-		return game:GetService("CoreGui")
-	end)
-	if ok2 and core then
-		local prueba = Instance.new("Folder")
-		local ok3 = pcall(function() prueba.Parent = core end)
-		prueba:Destroy()
-		if ok3 then return core end
-	end
-
-	return player:WaitForChild("PlayerGui")
-end
-
-local padreGui = obtenerPadreGui()
-
--- Evita duplicados si se ejecuta dos veces
-for _, contenedor in ipairs({ padreGui, player:FindFirstChild("PlayerGui") }) do
-	if contenedor then
-		local viejo = contenedor:FindFirstChild("FranVisual")
-		if viejo then viejo:Destroy() end
-	end
-end
 
 ----------------------------------------------------------------
 -- Headless (visual) - se reaplica al reaparecer
@@ -139,30 +89,30 @@ end
 local headlessOn = false
 
 local function limpiarCaras(head, valor)
-	for _, x in ipairs(head:GetChildren()) do
-		if x:IsA("Decal") then x.Transparency = valor end
-	end
+    for _, x in ipairs(head:GetChildren()) do
+        if x:IsA("Decal") then x.Transparency = valor end
+    end
 end
 
 local function aplicarHeadless()
-	local char = player.Character
-	if not char then return end
-	local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
-	if not head then return end
+    local char = player.Character
+    if not char then return end
+    local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+    if not head then return end
 
-	local valor = headlessOn and 1 or 0
-	head.Transparency = valor
-	limpiarCaras(head, valor)
+    local valor = headlessOn and 1 or 0
+    head.Transparency = valor
+    limpiarCaras(head, valor)
 end
 
 local function mantenerHeadless()
-	if not headlessOn then return end
-	local char = player.Character
-	local head = char and char:FindFirstChild("Head")
-	if head then
-		if head.Transparency ~= 1 then head.Transparency = 1 end
-		limpiarCaras(head, 1)
-	end
+    if not headlessOn then return end
+    local char = player.Character
+    local head = char and char:FindFirstChild("Head")
+    if head then
+        if head.Transparency ~= 1 then head.Transparency = 1 end
+        limpiarCaras(head, 1)
+    end
 end
 
 ----------------------------------------------------------------
@@ -173,131 +123,131 @@ local originalesKorblox = setmetatable({}, { __mode = "k" })
 
 -- { parte, mesh, ocultar, textura }
 local LIMBS_R15 = {
-	{ "RightLowerLeg", 902942093, true },
-	{ "RightUpperLeg", 902942096, false, 902843398 },
-	{ "RightFoot", 902942089, true },
+    { "RightLowerLeg", 902942093, true },
+    { "RightUpperLeg", 902942096, false, 902843398 },
+    { "RightFoot", 902942089, true },
 }
 
 local function aplicarKorblox()
-	local char = player.Character
-	if not char then return end
-	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
-	if not hum then return end
+    local char = player.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    if not hum then return end
 
-	local cascoViejo = char:FindFirstChild("PhantomShell")
-	if cascoViejo then cascoViejo:Destroy() end
+    local cascoViejo = char:FindFirstChild("PhantomShell")
+    if cascoViejo then cascoViejo:Destroy() end
 
-	if hum.RigType == Enum.HumanoidRigType.R15 then
-		for _, info in ipairs(LIMBS_R15) do
-			local p = char:FindFirstChild(info[1]) or char:WaitForChild(info[1], 3)
-			if p and p:IsA("MeshPart") then
-				if not originalesKorblox[p] then
-					originalesKorblox[p] = {
-						MeshId = p.MeshId,
-						TextureID = p.TextureID,
-						Transparency = p.Transparency,
-					}
-				end
-				local orig = originalesKorblox[p]
+    if hum.RigType == Enum.HumanoidRigType.R15 then
+        for _, info in ipairs(LIMBS_R15) do
+            local p = char:FindFirstChild(info[1]) or char:WaitForChild(info[1], 3)
+            if p and p:IsA("MeshPart") then
+                if not originalesKorblox[p] then
+                    originalesKorblox[p] = {
+                        MeshId = p.MeshId,
+                        TextureID = p.TextureID,
+                        Transparency = p.Transparency,
+                    }
+                end
+                local orig = originalesKorblox[p]
 
-				if korbloxOn then
-					p.MeshId = "http://www.roblox.com/asset/?id=" .. info[2]
-					if info[3] then p.Transparency = 1 end
-					if info[4] then p.TextureID = "http://roblox.com/asset/?id=" .. info[4] end
-				else
-					p.MeshId = orig.MeshId
-					p.TextureID = orig.TextureID
-					p.Transparency = orig.Transparency
-				end
-			end
-		end
-	else
-		local base = char:FindFirstChild("Right Leg") or char:WaitForChild("Right Leg", 3)
-		if not base then return end
+                if korbloxOn then
+                    p.MeshId = "http://www.roblox.com/asset/?id=" .. info[2]
+                    if info[3] then p.Transparency = 1 end
+                    if info[4] then p.TextureID = "http://roblox.com/asset/?id=" .. info[4] end
+                else
+                    p.MeshId = orig.MeshId
+                    p.TextureID = orig.TextureID
+                    p.Transparency = orig.Transparency
+                end
+            end
+        end
+    else
+        local base = char:FindFirstChild("Right Leg") or char:WaitForChild("Right Leg", 3)
+        if not base then return end
 
-		if not korbloxOn then
-			base.Transparency = 0
-			return
-		end
+        if not korbloxOn then
+            base.Transparency = 0
+            return
+        end
 
-		base.Transparency = 1
+        base.Transparency = 1
 
-		local shell = Instance.new("Part")
-		shell.Name = "PhantomShell"
-		shell.Size = Vector3.new(1, 2, 1)
-		shell.CanCollide = false
-		shell.Massless = true
-		shell.Transparency = 1
-		shell.CFrame = base.CFrame * CFrame.new(0, 0.75, 0)
-		shell.Parent = char
+        local shell = Instance.new("Part")
+        shell.Name = "PhantomShell"
+        shell.Size = Vector3.new(1, 2, 1)
+        shell.CanCollide = false
+        shell.Massless = true
+        shell.Transparency = 1
+        shell.CFrame = base.CFrame * CFrame.new(0, 0.75, 0)
+        shell.Parent = char
 
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = shell
-		weld.Part1 = base
-		weld.Parent = shell
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = shell
+        weld.Part1 = base
+        weld.Parent = shell
 
-		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = Enum.MeshType.FileMesh
-		mesh.MeshId = "http://www.roblox.com/asset/?id=902942093"
-		mesh.TextureId = "http://roblox.com/asset/?id=902843398"
-		mesh.Scale = Vector3.new(0.85, 1.25, 0.85)
-		mesh.Parent = shell
-	end
+        local mesh = Instance.new("SpecialMesh")
+        mesh.MeshType = Enum.MeshType.FileMesh
+        mesh.MeshId = "http://www.roblox.com/asset/?id=902942093"
+        mesh.TextureId = "http://roblox.com/asset/?id=902843398"
+        mesh.Scale = Vector3.new(0.85, 1.25, 0.85)
+        mesh.Parent = shell
+    end
 end
 
 -- Comprueba que el juego no haya revertido el Korblox
 local function mantenerKorblox()
-	if not korbloxOn then return end
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
+    if not korbloxOn then return end
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
 
-	if hum.RigType == Enum.HumanoidRigType.R15 then
-		local p = char:FindFirstChild("RightLowerLeg")
-		if p and p:IsA("MeshPart") and not string.find(p.MeshId, "902942093", 1, true) then
-			task.spawn(aplicarKorblox)
-		end
-	else
-		if not char:FindFirstChild("PhantomShell") then
-			task.spawn(aplicarKorblox)
-		end
-	end
+    if hum.RigType == Enum.HumanoidRigType.R15 then
+        local p = char:FindFirstChild("RightLowerLeg")
+        if p and p:IsA("MeshPart") and not string.find(p.MeshId, "902942093", 1, true) then
+            task.spawn(aplicarKorblox)
+        end
+    else
+        if not char:FindFirstChild("PhantomShell") then
+            task.spawn(aplicarKorblox)
+        end
+    end
 end
 
 ----------------------------------------------------------------
 -- Animaciones del personaje (solo R15, solo en tu cliente)
 ----------------------------------------------------------------
 local PACKS = {
-	{ nombre = "Mage",
-		idle1 = 707742142, idle2 = 707855907, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
-	{ nombre = "Ninja",
-		idle1 = 656117400, idle2 = 656118341, walk = 656121766, run = 656118852, jump = 656117878, fall = 656115606, climb = 656114359 },
-	{ nombre = "Zombie",
-		idle1 = 616158929, idle2 = 616160636, walk = 616168032, run = 616163682, jump = 616161997, fall = 616157476, climb = 616156119 },
-	{ nombre = "Levitación",
-		idle1 = 616006778, idle2 = 616008087, walk = 616013216, run = 616010382, jump = 616008936, fall = 616005863, climb = 616003713 },
-	{ nombre = "Robot",
-		idle1 = 616088211, idle2 = 616089559, walk = 616095330, run = 616091570, jump = 616090535, fall = 616087089, climb = 616086039 },
-	{ nombre = "Stylish",
-		idle1 = 616136790, idle2 = 616138447, walk = 616146177, run = 616140816, jump = 616139451, fall = 616134815, climb = 616133594 },
-	{ nombre = "Superhéroe",
-		idle1 = 616111295, idle2 = 616113536, walk = 616122287, run = 616117076, jump = 616115533, fall = 616108001, climb = 616104706 },
-	{ nombre = "Cartoony",
-		idle1 = 742637544, idle2 = 742638445, walk = 742640026, run = 742638842, jump = 742637942, fall = 742637151, climb = 742636889 },
-	{ nombre = "Caballero",
-		idle1 = 657595757, idle2 = 657568135, walk = 657552124, run = 657564596, jump = 658409194, fall = 657600338, climb = 658360781 },
-	{ nombre = "Vampiro",
-		idle1 = 1083445855, idle2 = 1083450166, walk = 1083473930, run = 1083462077, jump = 1083455352, fall = 1083443587, climb = 1083439238 },
+    { nombre = "Mage",
+        idle1 = 707742142, idle2 = 707855907, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
+    { nombre = "Ninja",
+        idle1 = 656117400, idle2 = 656118341, walk = 656121766, run = 656118852, jump = 656117878, fall = 656115606, climb = 656114359 },
+    { nombre = "Zombie",
+        idle1 = 616158929, idle2 = 616160636, walk = 616168032, run = 616163682, jump = 616161997, fall = 616157476, climb = 616156119 },
+    { nombre = "Levitación",
+        idle1 = 616006778, idle2 = 616008087, walk = 616013216, run = 616010382, jump = 616008936, fall = 616005863, climb = 616003713 },
+    { nombre = "Robot",
+        idle1 = 616088211, idle2 = 616089559, walk = 616095330, run = 616091570, jump = 616090535, fall = 616087089, climb = 616086039 },
+    { nombre = "Stylish",
+        idle1 = 616136790, idle2 = 616138447, walk = 616146177, run = 616140816, jump = 616139451, fall = 616134815, climb = 616133594 },
+    { nombre = "Superhéroe",
+        idle1 = 616111295, idle2 = 616113536, walk = 616122287, run = 616117076, jump = 616115533, fall = 616108001, climb = 616104706 },
+    { nombre = "Cartoony",
+        idle1 = 742637544, idle2 = 742638445, walk = 742640026, run = 742638842, jump = 742637942, fall = 742637151, climb = 742636889 },
+    { nombre = "Caballero",
+        idle1 = 657595757, idle2 = 657568135, walk = 657552124, run = 657564596, jump = 658409194, fall = 657600338, climb = 658360781 },
+    { nombre = "Vampiro",
+        idle1 = 1083445855, idle2 = 1083450166, walk = 1083473930, run = 1083462077, jump = 1083455352, fall = 1083443587, climb = 1083439238 },
 }
 
 local SLOTS = {
-	{ "idle", "Animation1", "idle1" },
-	{ "idle", "Animation2", "idle2" },
-	{ "walk", "WalkAnim", "walk" },
-	{ "run", "RunAnim", "run" },
-	{ "jump", "JumpAnim", "jump" },
-	{ "fall", "FallAnim", "fall" },
-	{ "climb", "ClimbAnim", "climb" },
+    { "idle", "Animation1", "idle1" },
+    { "idle", "Animation2", "idle2" },
+    { "walk", "WalkAnim", "walk" },
+    { "run", "RunAnim", "run" },
+    { "jump", "JumpAnim", "jump" },
+    { "fall", "FallAnim", "fall" },
+    { "climb", "ClimbAnim", "climb" },
 }
 
 local originalesAnim = setmetatable({}, { __mode = "k" })
@@ -308,85 +258,85 @@ local armaEquipada = false
 
 -- Comprueba que todas las animaciones del pack existan antes de aplicarlas
 local function validarPack(pack)
-	if validados[pack.nombre] ~= nil then
-		return validados[pack.nombre]
-	end
+    if validados[pack.nombre] ~= nil then
+        return validados[pack.nombre]
+    end
 
-	local instancias = {}
-	for _, slot in ipairs(SLOTS) do
-		local a = Instance.new("Animation")
-		a.AnimationId = "rbxassetid://" .. pack[slot[3]]
-		table.insert(instancias, a)
-	end
+    local instancias = {}
+    for _, slot in ipairs(SLOTS) do
+        local a = Instance.new("Animation")
+        a.AnimationId = "rbxassetid://" .. pack[slot[3]]
+        table.insert(instancias, a)
+    end
 
-	local fallo = false
-	pcall(function()
-		ContentProvider:PreloadAsync(instancias, function(_, estado)
-			if estado == Enum.AssetFetchStatus.Failure then
-				fallo = true
-			end
-		end)
-	end)
+    local fallo = false
+    pcall(function()
+        ContentProvider:PreloadAsync(instancias, function(_, estado)
+            if estado == Enum.AssetFetchStatus.Failure then
+                fallo = true
+            end
+        end)
+    end)
 
-	for _, a in ipairs(instancias) do a:Destroy() end
+    for _, a in ipairs(instancias) do a:Destroy() end
 
-	validados[pack.nombre] = not fallo
-	return not fallo
+    validados[pack.nombre] = not fallo
+    return not fallo
 end
 
 local function aplicarPack(pack)
-	local char = player.Character
-	local animate = char and (char:FindFirstChild("Animate") or char:WaitForChild("Animate", 5))
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local char = player.Character
+    local animate = char and (char:FindFirstChild("Animate") or char:WaitForChild("Animate", 5))
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
 
-	if not animate or not hum then return false end
-	if pack and hum.RigType ~= Enum.HumanoidRigType.R15 then return false end
+    if not animate or not hum then return false end
+    if pack and hum.RigType ~= Enum.HumanoidRigType.R15 then return false end
 
-	originalesAnim[animate] = originalesAnim[animate] or {}
-	local guardados = originalesAnim[animate]
+    originalesAnim[animate] = originalesAnim[animate] or {}
+    local guardados = originalesAnim[animate]
 
-	for _, slot in ipairs(SLOTS) do
-		local carpeta = animate:FindFirstChild(slot[1])
-		local anim = carpeta and carpeta:FindFirstChild(slot[2])
-		if anim then
-			if guardados[slot[3]] == nil then
-				guardados[slot[3]] = anim.AnimationId
-			end
-			if pack then
-				anim.AnimationId = "rbxassetid://" .. pack[slot[3]]
-			else
-				anim.AnimationId = guardados[slot[3]]
-			end
-		end
-	end
+    for _, slot in ipairs(SLOTS) do
+        local carpeta = animate:FindFirstChild(slot[1])
+        local anim = carpeta and carpeta:FindFirstChild(slot[2])
+        if anim then
+            if guardados[slot[3]] == nil then
+                guardados[slot[3]] = anim.AnimationId
+            end
+            if pack then
+                anim.AnimationId = "rbxassetid://" .. pack[slot[3]]
+            else
+                anim.AnimationId = guardados[slot[3]]
+            end
+        end
+    end
 
-	animate.Disabled = true
-	local animator = hum:FindFirstChildOfClass("Animator")
-	if animator then
-		for _, pista in ipairs(animator:GetPlayingAnimationTracks()) do
-			-- Solo las pistas base del Animate; las armas usan otras prioridades
-			if pista.Priority == Enum.AnimationPriority.Core then
-				pista:Stop(0)
-			end
-		end
-	end
-	animate.Disabled = false
+    animate.Disabled = true
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, pista in ipairs(animator:GetPlayingAnimationTracks()) do
+            -- Solo las pistas base del Animate; las armas usan otras prioridades
+            if pista.Priority == Enum.AnimationPriority.Core then
+                pista:Stop(0)
+            end
+        end
+    end
+    animate.Disabled = false
 
-	return true
+    return true
 end
 
 -- Comprueba que el juego no haya devuelto las animaciones originales
 local function mantenerPack()
-	if not packActual or aplicandoPack or armaEquipada then return end
-	local char = player.Character
-	local animate = char and char:FindFirstChild("Animate")
-	if not animate then return end
+    if not packActual or aplicandoPack or armaEquipada then return end
+    local char = player.Character
+    local animate = char and char:FindFirstChild("Animate")
+    if not animate then return end
 
-	local walk = animate:FindFirstChild("walk")
-	local anim = walk and walk:FindFirstChild("WalkAnim")
-	if anim and anim.AnimationId ~= "rbxassetid://" .. packActual.walk then
-		task.spawn(aplicarPack, packActual)
-	end
+    local walk = animate:FindFirstChild("walk")
+    local anim = walk and walk:FindFirstChild("WalkAnim")
+    if anim and anim.AnimationId ~= "rbxassetid://" .. packActual.walk then
+        task.spawn(aplicarPack, packActual)
+    end
 end
 
 ----------------------------------------------------------------
@@ -397,559 +347,594 @@ local cachePistasSalto = {}
 local pistaSaltoActual = nil
 
 local function configurarSalto(char)
-	if conexionSalto then conexionSalto:Disconnect() end
-	cachePistasSalto = {}
-	pistaSaltoActual = nil
+    if conexionSalto then conexionSalto:Disconnect() end
+    cachePistasSalto = {}
+    pistaSaltoActual = nil
 
-	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
-	if not hum then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+    if not hum then return end
 
-	conexionSalto = hum.StateChanged:Connect(function(_, nuevo)
-		if nuevo == Enum.HumanoidStateType.Jumping then
-			if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 then return end
+    conexionSalto = hum.StateChanged:Connect(function(_, nuevo)
+        if nuevo == Enum.HumanoidStateType.Jumping then
+            if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 then return end
 
-			-- Con un arma/herramienta equipada no tocamos nada: que el juego maneje su animación
-			if char:FindFirstChildOfClass("Tool") then return end
+            -- Con un arma/herramienta equipada no tocamos nada
+            if char:FindFirstChildOfClass("Tool") then return end
 
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if not animator then return end
+            local animator = hum:FindFirstChildOfClass("Animator")
+            if not animator then return end
 
-			if pistaSaltoActual then pistaSaltoActual:Stop(0.1) end
+            if pistaSaltoActual then pistaSaltoActual:Stop(0.1) end
 
-			local pista = cachePistasSalto[packActual.nombre]
-			if not pista then
-				local a = Instance.new("Animation")
-				a.AnimationId = "rbxassetid://" .. packActual.jump
-				local ok, cargada = pcall(function()
-					return animator:LoadAnimation(a)
-				end)
-				if not ok or not cargada then return end
-				cargada.Priority = Enum.AnimationPriority.Core
-				cargada.Looped = false
-				cachePistasSalto[packActual.nombre] = cargada
-				pista = cargada
-			end
+            local pista = cachePistasSalto[packActual.nombre]
+            if not pista then
+                local a = Instance.new("Animation")
+                a.AnimationId = "rbxassetid://" .. packActual.jump
+                local okLoad, cargada = pcall(function()
+                    return animator:LoadAnimation(a)
+                end)
+                if not okLoad or not cargada then return end
+                cargada.Priority = Enum.AnimationPriority.Core
+                cargada.Looped = false
+                cachePistasSalto[packActual.nombre] = cargada
+                pista = cargada
+            end
 
-			pistaSaltoActual = pista
-			pista:Play(0.1)
-		elseif nuevo ~= Enum.HumanoidStateType.Freefall then
-			if pistaSaltoActual then
-				pistaSaltoActual:Stop(0.15)
-				pistaSaltoActual = nil
-			end
-		end
-	end)
+            pistaSaltoActual = pista
+            pista:Play(0.1)
+        elseif nuevo ~= Enum.HumanoidStateType.Freefall then
+            if pistaSaltoActual then
+                pistaSaltoActual:Stop(0.15)
+                pistaSaltoActual = nil
+            end
+        end
+    end)
 end
 
 ----------------------------------------------------------------
 -- Arma equipada: se usan las animaciones originales del juego
 ----------------------------------------------------------------
 local function sincronizarArma()
-	local char = player.Character
-	local tiene = char ~= nil and char:FindFirstChildOfClass("Tool") ~= nil
-	if tiene == armaEquipada then return end
-	armaEquipada = tiene
+    local char = player.Character
+    local tiene = char ~= nil and char:FindFirstChildOfClass("Tool") ~= nil
+    if tiene == armaEquipada then return end
+    armaEquipada = tiene
 
-	if pistaSaltoActual then
-		pistaSaltoActual:Stop(0)
-		pistaSaltoActual = nil
-	end
+    if pistaSaltoActual then
+        pistaSaltoActual:Stop(0)
+        pistaSaltoActual = nil
+    end
 
-	if packActual and not aplicandoPack then
-		local objetivo = nil
-		if not tiene then objetivo = packActual end
-		task.spawn(aplicarPack, objetivo)
-	end
+    if packActual and not aplicandoPack then
+        local objetivo = nil
+        if not tiene then objetivo = packActual end
+        task.spawn(aplicarPack, objetivo)
+    end
 end
 
 local function conectarArmas(char)
-	char.ChildAdded:Connect(function(o)
-		if o:IsA("Tool") then sincronizarArma() end
-	end)
-	char.ChildRemoved:Connect(function(o)
-		if o:IsA("Tool") then task.defer(sincronizarArma) end
-	end)
-	sincronizarArma()
+    char.ChildAdded:Connect(function(o)
+        if o:IsA("Tool") then sincronizarArma() end
+    end)
+    char.ChildRemoved:Connect(function(o)
+        if o:IsA("Tool") then task.defer(sincronizarArma) end
+    end)
+    sincronizarArma()
 end
 
 ----------------------------------------------------------------
--- Reaplicar al reaparecer (rápido, todo en paralelo)
+-- Reaplicar al reaparecer
 ----------------------------------------------------------------
 local function reaplicarTodo()
-	if headlessOn then task.spawn(aplicarHeadless) end
-	if korbloxOn then task.spawn(aplicarKorblox) end
-	if packActual and not armaEquipada then task.spawn(aplicarPack, packActual) end
+    if headlessOn then task.spawn(aplicarHeadless) end
+    if korbloxOn then task.spawn(aplicarKorblox) end
+    if packActual and not armaEquipada then task.spawn(aplicarPack, packActual) end
 end
 
 player.CharacterAdded:Connect(function(char)
-	task.spawn(configurarSalto, char)
+    task.spawn(configurarSalto, char)
 
-	char:WaitForChild("Humanoid", 10)
+    char:WaitForChild("Humanoid", 10)
 
-	armaEquipada = false
-	conectarArmas(char)
+    armaEquipada = false
+    conectarArmas(char)
 
-	-- Inmediato
-	reaplicarTodo()
+    reaplicarTodo()
 
-	-- Refuerzos por si el juego carga la ropa/animaciones después (MVS)
-	task.delay(0.3, reaplicarTodo)
-	task.delay(1, reaplicarTodo)
-	task.delay(2.5, reaplicarTodo)
+    -- Refuerzos por si el juego carga la ropa/animaciones después
+    task.delay(0.3, reaplicarTodo)
+    task.delay(1, reaplicarTodo)
+    task.delay(2.5, reaplicarTodo)
 end)
 
 if player.Character then
-	task.spawn(configurarSalto, player.Character)
-	conectarArmas(player.Character)
+    task.spawn(configurarSalto, player.Character)
+    conectarArmas(player.Character)
 end
 
+-- Mantener los efectos (el juego puede revertirlos en partida)
+local hubActivo = true
+task.spawn(function()
+    while hubActivo do
+        task.wait(0.5)
+        pcall(mantenerHeadless)
+        pcall(mantenerKorblox)
+        pcall(sincronizarArma)
+        pcall(mantenerPack)
+    end
+end)
+
 ----------------------------------------------------------------
--- GUI
+-- TAB: Items (Headless + Korblox)
 ----------------------------------------------------------------
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "FranVisual"
-screenGui.ResetOnSpawn = false
-screenGui.DisplayOrder = 999999
-screenGui.IgnoreGuiInset = true
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = padreGui
+Tabs.Items:Section({ Title = "Items", Icon = "solar:crown-star-bold" })
 
-local POS_BASE = UDim2.new(0.5, 0, 0.5, 0)
-
-local main = Instance.new("CanvasGroup")
-main.Name = "Principal"
-main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.Size = UDim2.fromOffset(380, 440)
-main.Position = POS_BASE
-main.BackgroundColor3 = COL.fondo
-main.BackgroundTransparency = T_FONDO
-main.BorderSizePixel = 0
-main.GroupTransparency = 1
-main.Parent = screenGui
-redondear(main, 18)
-
-local mainScale = Instance.new("UIScale")
-mainScale.Scale = ESCALA * 0.6
-mainScale.Parent = main
-
-local borde = Instance.new("UIStroke")
-borde.Thickness = 2.5
-borde.Color = Color3.new(1, 1, 1)
-borde.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-borde.Parent = main
-
-local degradado = Instance.new("UIGradient")
-degradado.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, COL.acento),
-	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 140, 140)),
-	ColorSequenceKeypoint.new(1, COL.acento),
+Tabs.Items:Toggle({
+    Title = "Headless",
+    Desc = "Headless visual (solo lo ves tú).",
+    Value = false,
+    Callback = function(v)
+        headlessOn = v
+        task.spawn(aplicarHeadless)
+    end
 })
-degradado.Parent = borde
 
-TweenService:Create(
-	degradado,
-	TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
-	{ Rotation = 360 }
-):Play()
-
--- Cabecera
-local cabecera = Instance.new("Frame")
-cabecera.Size = UDim2.new(1, 0, 0, 64)
-cabecera.BackgroundColor3 = COL.barra
-cabecera.BackgroundTransparency = T_BARRA
-cabecera.BorderSizePixel = 0
-cabecera.Parent = main
-
-local titulo = crearTexto(cabecera, "", UDim2.new(1, -130, 0, 28),
-	COL.texto, Enum.Font.GothamBold, 22)
-titulo.Position = UDim2.fromOffset(20, 10)
-
-local subtitulo = crearTexto(cabecera, "by franboliviano", UDim2.new(1, -130, 0, 18),
-	COL.sub, Enum.Font.GothamMedium, 13)
-subtitulo.Position = UDim2.fromOffset(20, 38)
-
-local lineaAcento = Instance.new("Frame")
-lineaAcento.Size = UDim2.new(1, 0, 0, 2)
-lineaAcento.Position = UDim2.new(0, 0, 0, 64)
-lineaAcento.BorderSizePixel = 0
-lineaAcento.BackgroundColor3 = Color3.new(1, 1, 1)
-lineaAcento.Parent = main
-
-local gLinea = Instance.new("UIGradient")
-gLinea.Color = ColorSequence.new(COL.acento, COL.acento2)
-gLinea.Parent = lineaAcento
-
-local botonX = Instance.new("TextButton")
-botonX.Size = UDim2.fromOffset(80, 32)
-botonX.Position = UDim2.new(1, -96, 0, 16)
-botonX.BackgroundColor3 = COL.off
-botonX.BackgroundTransparency = 0.2
-botonX.Text = "Cerrar"
-botonX.TextColor3 = COL.texto
-botonX.Font = Enum.Font.GothamBold
-botonX.TextSize = 14
-botonX.AutoButtonColor = false
-botonX.Parent = cabecera
-redondear(botonX, 9)
-efectoPresion(botonX)
-
-botonX.MouseEnter:Connect(function()
-	tween(botonX, 0.15, { BackgroundColor3 = COL.acento })
-end)
-botonX.MouseLeave:Connect(function()
-	tween(botonX, 0.15, { BackgroundColor3 = COL.off })
-end)
-
--- Pestañas
-local ANCHO_TAB = 174
-
-local tabItems = Instance.new("TextButton")
-tabItems.Size = UDim2.fromOffset(ANCHO_TAB, 38)
-tabItems.Position = UDim2.fromOffset(16, 74)
-tabItems.BackgroundTransparency = 1
-tabItems.Text = "Items"
-tabItems.TextColor3 = COL.texto
-tabItems.Font = Enum.Font.GothamBold
-tabItems.TextSize = 16
-tabItems.AutoButtonColor = false
-tabItems.Parent = main
-
-local tabAnim = Instance.new("TextButton")
-tabAnim.Size = UDim2.fromOffset(ANCHO_TAB, 38)
-tabAnim.Position = UDim2.fromOffset(190, 74)
-tabAnim.BackgroundTransparency = 1
-tabAnim.Text = "Animaciones"
-tabAnim.TextColor3 = COL.sub
-tabAnim.Font = Enum.Font.GothamBold
-tabAnim.TextSize = 16
-tabAnim.AutoButtonColor = false
-tabAnim.Parent = main
-
-local indicador = Instance.new("Frame")
-indicador.Size = UDim2.fromOffset(ANCHO_TAB, 3)
-indicador.Position = UDim2.fromOffset(16, 112)
-indicador.BackgroundColor3 = COL.acento
-indicador.BorderSizePixel = 0
-indicador.Parent = main
-redondear(indicador, 2)
-
--- Páginas
-local PAG_X, PAG_Y = 16, 126
-
-local function crearPagina()
-	local p = Instance.new("CanvasGroup")
-	p.Size = UDim2.new(1, -32, 0, 300)
-	p.Position = UDim2.fromOffset(PAG_X, PAG_Y)
-	p.BackgroundTransparency = 1
-	p.BorderSizePixel = 0
-	p.Parent = main
-	return p
-end
-
-local paginaItems = crearPagina()
-local paginaAnim = crearPagina()
-paginaAnim.Visible = false
-paginaAnim.GroupTransparency = 1
-
-local paginas = { paginaItems, paginaAnim }
-local paginaActual = 1
-
-local function irAPagina(n)
-	if n == paginaActual then return end
-	local vieja = paginas[paginaActual]
-	local nueva = paginas[n]
-	paginaActual = n
-
-	tween(indicador, 0.35, {
-		Position = UDim2.fromOffset(n == 1 and 16 or 190, 112),
-	}, Enum.EasingStyle.Back)
-	tween(tabItems, 0.2, { TextColor3 = n == 1 and COL.texto or COL.sub })
-	tween(tabAnim, 0.2, { TextColor3 = n == 2 and COL.texto or COL.sub })
-
-	tween(vieja, 0.15, { GroupTransparency = 1 })
-	task.delay(0.15, function()
-		if paginaActual ~= n then return end
-		for i, p in ipairs(paginas) do
-			if i ~= n then p.Visible = false end
-		end
-		nueva.Position = UDim2.fromOffset(PAG_X, PAG_Y + 18)
-		nueva.GroupTransparency = 1
-		nueva.Visible = true
-		tween(nueva, 0.3, {
-			GroupTransparency = 0,
-			Position = UDim2.fromOffset(PAG_X, PAG_Y),
-		})
-	end)
-end
-
-tabItems.Activated:Connect(function() irAPagina(1) end)
-tabAnim.Activated:Connect(function() irAPagina(2) end)
-
--- Interruptor (tarjeta con switch)
-local function crearInterruptor(padre, texto, posY, alCambiar)
-	local activo = false
-
-	local tarjeta = Instance.new("TextButton")
-	tarjeta.Size = UDim2.new(1, 0, 0, 72)
-	tarjeta.Position = UDim2.fromOffset(0, posY)
-	tarjeta.BackgroundColor3 = COL.tarjeta
-	tarjeta.BackgroundTransparency = T_TARJETA
-	tarjeta.Text = ""
-	tarjeta.AutoButtonColor = false
-	tarjeta.Parent = padre
-	redondear(tarjeta, 14)
-	efectoPresion(tarjeta)
-
-	local nombre = crearTexto(tarjeta, texto, UDim2.new(1, -110, 1, 0),
-		COL.texto, Enum.Font.GothamBold, 19)
-	nombre.Position = UDim2.fromOffset(20, 0)
-
-	local pista = Instance.new("Frame")
-	pista.Size = UDim2.fromOffset(58, 30)
-	pista.AnchorPoint = Vector2.new(1, 0.5)
-	pista.Position = UDim2.new(1, -18, 0.5, 0)
-	pista.BackgroundColor3 = COL.off
-	pista.BorderSizePixel = 0
-	pista.Parent = tarjeta
-	redondear(pista, 15)
-
-	local perilla = Instance.new("Frame")
-	perilla.Size = UDim2.fromOffset(24, 24)
-	perilla.AnchorPoint = Vector2.new(0, 0.5)
-	perilla.Position = UDim2.new(0, 3, 0.5, 0)
-	perilla.BackgroundColor3 = COL.texto
-	perilla.BorderSizePixel = 0
-	perilla.Parent = pista
-	redondear(perilla, 12)
-
-	local function poner(valor)
-		activo = valor
-		tween(perilla, 0.3, {
-			Position = valor and UDim2.new(1, -27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-		}, Enum.EasingStyle.Back)
-		tween(pista, 0.25, { BackgroundColor3 = valor and COL.acento or COL.off })
-	end
-
-	tarjeta.Activated:Connect(function()
-		local nuevo = not activo
-		local resultado = alCambiar(nuevo)
-		if resultado == false then return end
-		poner(nuevo)
-	end)
-
-	tarjeta.MouseEnter:Connect(function()
-		tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjetaHover })
-	end)
-	tarjeta.MouseLeave:Connect(function()
-		tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjeta })
-	end)
-
-	return poner
-end
-
-crearInterruptor(paginaItems, "HeadVisual", 6, function(valor)
-	headlessOn = valor
-	task.spawn(aplicarHeadless)
-	return true
-end)
-
-crearInterruptor(paginaItems, "KorbloxVisual", 90, function(valor)
-	korbloxOn = valor
-	task.spawn(aplicarKorblox)
-	return true
-end)
+Tabs.Items:Toggle({
+    Title = "Korblox",
+    Desc = "Korblox visual en R15 y R6 (solo lo ves tú).",
+    Value = false,
+    Callback = function(v)
+        korbloxOn = v
+        task.spawn(aplicarKorblox)
+    end
+})
 
 ----------------------------------------------------------------
--- Página de animaciones (con buscador)
+-- TAB: Animaciones
 ----------------------------------------------------------------
-local buscador = Instance.new("TextBox")
-buscador.Size = UDim2.new(1, 0, 0, 38)
-buscador.Position = UDim2.fromOffset(0, 0)
-buscador.BackgroundColor3 = COL.tarjeta
-buscador.BackgroundTransparency = T_TARJETA
-buscador.Text = ""
-buscador.PlaceholderText = "Buscar animación..."
-buscador.PlaceholderColor3 = COL.sub
-buscador.TextColor3 = COL.texto
-buscador.Font = Enum.Font.GothamMedium
-buscador.TextSize = 15
-buscador.TextXAlignment = Enum.TextXAlignment.Left
-buscador.ClearTextOnFocus = false
-buscador.Parent = paginaAnim
-redondear(buscador, 10)
+Tabs.Animaciones:Section({ Title = "Paquetes de animación", Icon = "solar:folder-with-files-bold" })
 
-local paddingBuscador = Instance.new("UIPadding")
-paddingBuscador.PaddingLeft = UDim.new(0, 14)
-paddingBuscador.Parent = buscador
+local nombresPacks = { "Original" }
+for _, p in ipairs(PACKS) do table.insert(nombresPacks, p.nombre) end
 
-local trazoBuscador = Instance.new("UIStroke")
-trazoBuscador.Color = COL.acento
-trazoBuscador.Thickness = 1.5
-trazoBuscador.Transparency = 0.8
-trazoBuscador.Parent = buscador
+local function seleccionarPack(nombre)
+    if aplicandoPack then return end
+    aplicandoPack = true
 
-buscador.Focused:Connect(function()
-	tween(trazoBuscador, 0.2, { Transparency = 0 })
-end)
-buscador.FocusLost:Connect(function()
-	tween(trazoBuscador, 0.2, { Transparency = 0.8 })
-end)
+    local pack = nil
+    for _, p in ipairs(PACKS) do
+        if p.nombre == nombre then pack = p break end
+    end
 
-local lista = Instance.new("ScrollingFrame")
-lista.Size = UDim2.new(1, 0, 1, -46)
-lista.Position = UDim2.fromOffset(0, 46)
-lista.BackgroundTransparency = 1
-lista.BorderSizePixel = 0
-lista.ScrollBarThickness = 4
-lista.ScrollBarImageColor3 = COL.acento
-lista.CanvasSize = UDim2.new()
-lista.AutomaticCanvasSize = Enum.AutomaticSize.Y
-lista.Parent = paginaAnim
+    local valido = true
+    if pack then valido = validarPack(pack) end
 
-local distribucion = Instance.new("UIListLayout")
-distribucion.Padding = UDim.new(0, 8)
-distribucion.SortOrder = Enum.SortOrder.LayoutOrder
-distribucion.Parent = lista
+    if valido and aplicarPack(pack) then
+        packActual = pack
+    end
 
-local botonesPack = {}
-
-local function marcarPack(nombre)
-	for n, datos in pairs(botonesPack) do
-		local activo = n == nombre
-		tween(datos.trazo, 0.25, { Transparency = activo and 0 or 0.85 })
-		tween(datos.punto, 0.25, { TextTransparency = activo and 0 or 1 })
-	end
+    aplicandoPack = false
 end
 
-local entradas = {
-	{ nombre = "Original", pack = nil },
+Tabs.Animaciones:Dropdown({
+    Title = "Elegir paquete",
+    Desc = "Se aplica al seleccionarlo (solo R15). \"Original\" restaura las del juego.",
+    Values = nombresPacks,
+    Value = "Original",
+    Callback = function(Value)
+        task.spawn(seleccionarPack, Value)
+    end
+})
+
+Tabs.Animaciones:Button({
+    Title = "Restaurar originales",
+    Desc = "Vuelve a las animaciones por defecto del juego.",
+    Callback = function()
+        task.spawn(seleccionarPack, "Original")
+    end
+})
+
+----------------------------------------------------------------
+-- TAB: Sonidos
+----------------------------------------------------------------
+local function esCuchillo(item)
+    if not item or not item:IsA("Tool") then return false end
+    if item:FindFirstChild("Slash") or item:FindFirstChild("SlashStart") then return true end
+    local nombre = string.lower(item.Name)
+    if string.find(nombre, "knife") or string.find(nombre, "cuchillo") or string.find(nombre, "dagger") then return true end
+    return false
+end
+
+local function estaRecargando(arma)
+    if not arma or not arma:IsA("Tool") then return false end
+
+    for _, name in ipairs({"Reloading", "IsReloading", "reloading", "isReloading", "Reload", "reload"}) do
+        local v = arma:GetAttribute(name)
+        if v == true or v == "true" then return true end
+    end
+
+    for _, child in ipairs(arma:GetChildren()) do
+        if child:IsA("BoolValue") and child.Value == true then
+            local n = string.lower(child.Name)
+            if string.find(n, "reload") or string.find(n, "recarg") then
+                return true
+            end
+        end
+    end
+
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+            local animId = track.Animation and track.Animation.AnimationId or ""
+            if string.find(string.lower(animId), "reload") then
+                return true
+            end
+        end
+    end
+
+    for _, s in ipairs(arma:GetDescendants()) do
+        if s:IsA("Sound") and s.Playing then
+            local n = string.lower(s.Name)
+            if string.find(n, "reload") or string.find(n, "recarg") then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local KillSoundEnabled = false
+local RecargaDisparoEnabled = false
+local SelectedKillSound = "Onichaaan"
+local KillSoundVolume = 1
+
+local KillSounds = {
+    { Name = "Onichaaan",       Id = "114361503583259" },
+    { Name = "Omagaaa",         Id = "4496966777" },
+    { Name = "korummm",         Id = "119896940405402" },
+    { Name = "FAAAH XD",        Id = "92076037937225" },
+    { Name = "Campana meme",    Id = "107378927201728" },
+    { Name = "Enrique",         Id = "100688006999379" },
+    { Name = "Magia de anime",  Id = "109296938403067" },
+    { Name = "Risa anime",      Id = "93739527256723" },
+    { Name = "Gemido",          Id = "94981264286350" },
+    { Name = "Magic 2",         Id = "100507897550384" },
+    { Name = "OwO",             Id = "71942674274967" },
+    { Name = "SEMPAI >.<",      Id = "115498703521334" },
+    { Name = "Ahhh:3",          Id = "83559496188823" },
+    { Name = "ñyaa >//~//<",    Id = "78798011197804" },
 }
-for _, p in ipairs(PACKS) do
-	table.insert(entradas, { nombre = p.nombre, pack = p })
+
+local KillSoundPlayer = Instance.new("Sound")
+KillSoundPlayer.Name = "NexvyrKillSound"
+KillSoundPlayer.Volume = 1
+KillSoundPlayer.Looped = false
+KillSoundPlayer.Parent = SoundService
+
+local ShootReloadOptions = {
+    ["Revolver + Recarga"]     = { Shoot = "680140087",       Reload = "138084889" },
+    ["Magia de Anime"]         = { Shoot = "109296938403067", Reload = nil },
+    ["Láser + Recarga láser"]  = { Shoot = "4400449399",      Reload = "129456040607483" },
+}
+local SelectedShootReload = "Revolver + Recarga"
+
+local SHOOT_SOUND_MAX_DURATION = 1.5
+local shootSoundToken = 0
+local lastShootSoundTime = 0
+local SHOOT_SOUND_MIN_INTERVAL = 0.05
+
+local ShootSoundPlayer = Instance.new("Sound")
+ShootSoundPlayer.Name = "NexvyrShootSound"
+ShootSoundPlayer.Volume = 1
+ShootSoundPlayer.Looped = false
+ShootSoundPlayer.Parent = SoundService
+
+local ReloadSoundPlayer = Instance.new("Sound")
+ReloadSoundPlayer.Name = "NexvyrReloadSound"
+ReloadSoundPlayer.Volume = 1
+ReloadSoundPlayer.Looped = false
+ReloadSoundPlayer.Parent = SoundService
+
+local function PlayShootSound()
+    if not RecargaDisparoEnabled then return end
+    local cfg = ShootReloadOptions[SelectedShootReload]
+    if not cfg or not cfg.Shoot then return end
+    local now = tick()
+    if now - lastShootSoundTime < SHOOT_SOUND_MIN_INTERVAL then return end
+    lastShootSoundTime = now
+    shootSoundToken = shootSoundToken + 1
+    local myToken = shootSoundToken
+    ShootSoundPlayer:Stop()
+    ShootSoundPlayer.SoundId = "rbxassetid://" .. cfg.Shoot
+    ShootSoundPlayer.Volume = KillSoundVolume
+    ShootSoundPlayer:Play()
+    task.delay(SHOOT_SOUND_MAX_DURATION, function()
+        if shootSoundToken == myToken and ShootSoundPlayer.Playing then
+            ShootSoundPlayer:Stop()
+        end
+    end)
 end
 
-for i, entrada in ipairs(entradas) do
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -10, 0, 44)
-	b.LayoutOrder = i
-	b.BackgroundColor3 = COL.tarjeta
-	b.BackgroundTransparency = T_TARJETA
-	b.Text = ""
-	b.AutoButtonColor = false
-	b.Parent = lista
-	redondear(b, 12)
-	efectoPresion(b)
-
-	local trazo = Instance.new("UIStroke")
-	trazo.Color = COL.acento
-	trazo.Thickness = 2
-	trazo.Transparency = 0.85
-	trazo.Parent = b
-
-	local nombre = crearTexto(b, entrada.nombre, UDim2.new(1, -70, 1, 0),
-		COL.texto, Enum.Font.GothamBold, 17)
-	nombre.Position = UDim2.fromOffset(18, 0)
-
-	local punto = crearTexto(b, "●", UDim2.fromOffset(30, 44),
-		COL.acento, Enum.Font.GothamBold, 18, Enum.TextXAlignment.Center)
-	punto.Position = UDim2.new(1, -44, 0, 0)
-	punto.TextTransparency = 1
-
-	botonesPack[entrada.nombre] = { trazo = trazo, punto = punto, boton = b }
-
-	b.MouseEnter:Connect(function()
-		tween(b, 0.15, { BackgroundColor3 = COL.tarjetaHover })
-	end)
-	b.MouseLeave:Connect(function()
-		tween(b, 0.15, { BackgroundColor3 = COL.tarjeta })
-	end)
-
-	b.Activated:Connect(function()
-		if aplicandoPack then return end
-		aplicandoPack = true
-
-		local valido = true
-		if entrada.pack then
-			valido = validarPack(entrada.pack)
-		end
-
-		if valido and aplicarPack(entrada.pack) then
-			packActual = entrada.pack
-			marcarPack(entrada.nombre)
-		end
-
-		aplicandoPack = false
-	end)
+local function PlayReloadSound()
+    if not RecargaDisparoEnabled then return end
+    local cfg = ShootReloadOptions[SelectedShootReload]
+    if not cfg or not cfg.Reload then return end
+    ReloadSoundPlayer:Stop()
+    ReloadSoundPlayer.SoundId = "rbxassetid://" .. cfg.Reload
+    ReloadSoundPlayer.Volume = KillSoundVolume
+    ReloadSoundPlayer:Play()
 end
 
-marcarPack("Original")
+local FIRE_SOUND_KEYWORDS = {
+    "fire","shoot","shot","gun","burst","shotgun","gunshot","muzzle","rifle","pistol","shooting","firing"
+}
 
-buscador:GetPropertyChangedSignal("Text"):Connect(function()
-	local filtro = string.lower(buscador.Text)
-	for _, entrada in ipairs(entradas) do
-		local datos = botonesPack[entrada.nombre]
-		datos.boton.Visible = filtro == ""
-			or string.find(string.lower(entrada.nombre), filtro, 1, true) ~= nil
-	end
-end)
-
-----------------------------------------------------------------
--- Mantener los efectos (MVS puede revertirlos en partida)
-----------------------------------------------------------------
-task.spawn(function()
-	while screenGui.Parent do
-		task.wait(0.5)
-		pcall(mantenerHeadless)
-		pcall(mantenerKorblox)
-		pcall(sincronizarArma)
-		pcall(mantenerPack)
-	end
-end)
-
-----------------------------------------------------------------
--- Mostrar / ocultar
-----------------------------------------------------------------
-local visible = false
-
-local function mostrarVentana()
-	visible = true
-	main.Visible = true
-	tween(mainScale, 0.5, { Scale = ESCALA }, Enum.EasingStyle.Back)
-	tween(main, 0.4, { GroupTransparency = 0 })
+local function isFireSound(s)
+    if not s:IsA("Sound") then return false end
+    local n = string.lower(s.Name)
+    for _, kw in ipairs(FIRE_SOUND_KEYWORDS) do
+        if string.find(n, kw, 1, true) then return true end
+    end
+    return false
 end
 
-local function ocultarVentana()
-	visible = false
-	tween(mainScale, 0.25, { Scale = ESCALA * 0.6 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	tween(main, 0.25, { GroupTransparency = 1 })
-	task.delay(0.27, function()
-		if not visible then
-			main.Visible = false
-		end
-	end)
+local function HookFireSound(s)
+    if not s:IsA("Sound") then return end
+    if not isFireSound(s) then return end
+    if s:GetAttribute("NexvyrFireHooked") then return end
+    s:SetAttribute("NexvyrFireHooked", true)
+    s.Played:Connect(function()
+        if not RecargaDisparoEnabled then return end
+        local char = player.Character
+        if not char then return end
+        if s:IsDescendantOf(char) or s:IsDescendantOf(player:FindFirstChildOfClass("Backpack") or char) then
+            PlayShootSound()
+        end
+    end)
 end
 
-botonX.Activated:Connect(ocultarVentana)
+local function HookShootOnTool(tool)
+    if not tool or not tool:IsA("Tool") then return end
+    for _, d in ipairs(tool:GetDescendants()) do HookFireSound(d) end
+    if not tool:GetAttribute("NexvyrToolHooked") then
+        tool:SetAttribute("NexvyrToolHooked", true)
+        tool.DescendantAdded:Connect(HookFireSound)
+    end
+end
 
-UserInputService.InputBegan:Connect(function(input, procesado)
-	if procesado then return end
-	if input.KeyCode == TECLA_MOSTRAR then
-		if visible then ocultarVentana() else mostrarVentana() end
-	end
-end)
-
-hacerArrastrable(main, cabecera)
-
--- Animación de entrada
-main.Position = POS_BASE + UDim2.fromOffset(0, 50)
-tween(main, 0.6, { Position = POS_BASE }, Enum.EasingStyle.Quint)
-mostrarVentana()
+local function HookShootOnRoot(root)
+    if not root then return end
+    for _, child in ipairs(root:GetChildren()) do
+        if child:IsA("Tool") then HookShootOnTool(child) end
+    end
+    root.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then HookShootOnTool(child) end
+    end)
+end
 
 task.spawn(function()
-	task.wait(0.35)
-	local textoFinal = "FranVisual"
-	for i = 1, #textoFinal do
-		titulo.Text = string.sub(textoFinal, 1, i)
-		task.wait(0.05)
-	end
+    local lastReloadState = false
+    while hubActivo do
+        task.wait(0.05)
+        if not RecargaDisparoEnabled then lastReloadState = false continue end
+        local char = player.Character
+        if not char then lastReloadState = false continue end
+        local arma = char:FindFirstChildOfClass("Tool")
+        if not arma or esCuchillo(arma) then lastReloadState = false continue end
+        local recargando = estaRecargando(arma)
+        if recargando and not lastReloadState then PlayReloadSound() end
+        lastReloadState = recargando
+    end
 end)
+
+local function GetKillSoundIdByName(soundName)
+    for _, s in ipairs(KillSounds) do
+        if s.Name == soundName then return s.Id end
+    end
+    return KillSounds[1].Id
+end
+
+local function PlayKillSound()
+    if not KillSoundEnabled then return end
+    KillSoundPlayer:Stop()
+    KillSoundPlayer.SoundId = "rbxassetid://" .. GetKillSoundIdByName(SelectedKillSound)
+    KillSoundPlayer.Volume = KillSoundVolume
+    KillSoundPlayer:Play()
+end
+
+local lastKillSoundTime = 0
+local KILL_SOUND_COOLDOWN = 0.08
+local function TryPlayKillSound()
+    if not KillSoundEnabled then return end
+    local now = tick()
+    if now - lastKillSoundTime < KILL_SOUND_COOLDOWN then return end
+    lastKillSoundTime = now
+    PlayKillSound()
+end
+
+local KILL_STAT_NAMES = { kos = true, kills = true, kill = true, ko = true, killed = true, eliminations = true, kills_count = true }
+
+local function HookStatValue(stat)
+    if not stat then return end
+    if not (stat:IsA("IntValue") or stat:IsA("NumberValue")) then return end
+    if not KILL_STAT_NAMES[string.lower(stat.Name)] then return end
+    if stat:GetAttribute("NexvyrKOHooked") then return end
+    stat:SetAttribute("NexvyrKOHooked", true)
+    local lastVal = stat.Value
+    stat:GetPropertyChangedSignal("Value"):Connect(function()
+        if stat.Value > lastVal then TryPlayKillSound() end
+        lastVal = stat.Value
+    end)
+end
+
+local function HookLeaderstatsContainer(container)
+    if not container then return end
+    for _, stat in ipairs(container:GetChildren()) do HookStatValue(stat) end
+    container.ChildAdded:Connect(HookStatValue)
+end
+
+local KILL_ATTR_NAMES = {"KOs","Kills","kos","kills","KO","killed","Eliminations"}
+for _, attrName in ipairs(KILL_ATTR_NAMES) do
+    local lastVal = tonumber(player:GetAttribute(attrName))
+    player:GetAttributeChangedSignal(attrName):Connect(function()
+        local newVal = tonumber(player:GetAttribute(attrName))
+        if newVal ~= nil and lastVal ~= nil and newVal > lastVal then TryPlayKillSound() end
+        lastVal = newVal
+    end)
+end
+
+if player:FindFirstChild("leaderstats") then HookLeaderstatsContainer(player:FindFirstChild("leaderstats")) end
+for _, containerName in ipairs({"Stats","stats","PlayerStats"}) do
+    local cont = player:FindFirstChild(containerName)
+    if cont then HookLeaderstatsContainer(cont) end
+end
+player.ChildAdded:Connect(function(child)
+    if child.Name == "leaderstats" then HookLeaderstatsContainer(child) end
+    for _, containerName in ipairs({"Stats","stats","PlayerStats"}) do
+        if child.Name == containerName then HookLeaderstatsContainer(child) end
+    end
+end)
+
+local function HookKillOnCharacter(character)
+    local humanoid = character:WaitForChild("Humanoid", 5)
+    if not humanoid then return end
+    humanoid.Died:Connect(function()
+        if not KillSoundEnabled then return end
+        local tag = humanoid:FindFirstChild("creator")
+        if tag and tag.Value == player then TryPlayKillSound() end
+    end)
+end
+
+local function HookKillPlayer(targetPlayer)
+    if targetPlayer == player then return end
+    if targetPlayer.Character then task.spawn(HookKillOnCharacter, targetPlayer.Character) end
+    targetPlayer.CharacterAdded:Connect(HookKillOnCharacter)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do HookKillPlayer(p) end
+Players.PlayerAdded:Connect(HookKillPlayer)
+
+-- Silenciar el sonido original de las armas cuando "Recarga + disparo" está activo
+local OriginalGunVolumes = {}
+local HookedGunSounds = setmetatable({}, { __mode = "k" })
+
+local function MuteOwnSound(s)
+    if not s:IsA("Sound") then return end
+    if s.Name == "NexvyrKillSound" or s.Name == "NexvyrShootSound" or s.Name == "NexvyrReloadSound" then return end
+    if OriginalGunVolumes[s] == nil and s.Volume > 0 then OriginalGunVolumes[s] = s.Volume end
+    if RecargaDisparoEnabled then s.Volume = 0 end
+    if not HookedGunSounds[s] then
+        HookedGunSounds[s] = true
+        s:GetPropertyChangedSignal("Volume"):Connect(function()
+            if RecargaDisparoEnabled and s.Volume ~= 0 then
+                OriginalGunVolumes[s] = s.Volume
+                s.Volume = 0
+            end
+        end)
+        s.Played:Connect(function()
+            if RecargaDisparoEnabled then s.Volume = 0 end
+        end)
+    end
+end
+
+local function HookOwnRoot(root)
+    if not root then return end
+    for _, d in ipairs(root:GetDescendants()) do MuteOwnSound(d) end
+    root.DescendantAdded:Connect(MuteOwnSound)
+end
+
+local function ApplyMuteState(state)
+    if state then
+        for s in pairs(OriginalGunVolumes) do
+            if s.Parent then s.Volume = 0 end
+        end
+        if player.Character then
+            for _, d in ipairs(player.Character:GetDescendants()) do MuteOwnSound(d) end
+        end
+        local backpack = player:FindFirstChildOfClass("Backpack")
+        if backpack then
+            for _, d in ipairs(backpack:GetDescendants()) do MuteOwnSound(d) end
+        end
+    else
+        for s, v in pairs(OriginalGunVolumes) do
+            if s.Parent then s.Volume = v end
+        end
+    end
+end
+
+if player.Character then
+    HookOwnRoot(player.Character)
+    HookShootOnRoot(player.Character)
+end
+if player:FindFirstChildOfClass("Backpack") then
+    HookOwnRoot(player:FindFirstChildOfClass("Backpack"))
+    HookShootOnRoot(player:FindFirstChildOfClass("Backpack"))
+end
+player.CharacterAdded:Connect(function(c)
+    HookOwnRoot(c)
+    HookShootOnRoot(c)
+    local bp = player:WaitForChild("Backpack", 5)
+    if bp then
+        HookOwnRoot(bp)
+        HookShootOnRoot(bp)
+    end
+    task.wait(2)
+    if RecargaDisparoEnabled then ApplyMuteState(true) end
+end)
+
+Tabs.Sonidos:Section({ Title = "Sonido de Muerte", Icon = "solar:speaker-bold" })
+
+Tabs.Sonidos:Toggle({
+    Title = "Sonido de Kill",
+    Value = false,
+    Callback = function(v)
+        KillSoundEnabled = v
+        if not v then KillSoundPlayer:Stop() end
+    end
+})
+
+local KillSoundDropdownValues = {}
+for _, s in ipairs(KillSounds) do table.insert(KillSoundDropdownValues, s.Name) end
+
+Tabs.Sonidos:Dropdown({
+    Title = "Sonido de muerte",
+    Values = KillSoundDropdownValues,
+    Value = "Onichaaan",
+    Callback = function(selected) SelectedKillSound = selected end
+})
+
+Tabs.Sonidos:Section({ Title = "Disparo y Recarga", Icon = "solar:target-bold" })
+
+Tabs.Sonidos:Toggle({
+    Title = "Recarga + disparo",
+    Value = false,
+    Callback = function(v)
+        RecargaDisparoEnabled = v
+        if not v then
+            ShootSoundPlayer:Stop()
+            ReloadSoundPlayer:Stop()
+        end
+        ApplyMuteState(v)
+    end
+})
+
+Tabs.Sonidos:Dropdown({
+    Title = "Sonido de disparo",
+    Values = { "Revolver + Recarga", "Magia de Anime", "Láser + Recarga láser" },
+    Value = "Revolver + Recarga",
+    Callback = function(selected) SelectedShootReload = selected end
+})
+
+Tabs.Sonidos:Slider({
+    Title = "Volumen",
+    Step = 0.1,
+    Value = { Min = 1, Max = 3, Default = 1 },
+    Callback = function(v)
+        KillSoundVolume = v
+        KillSoundPlayer.Volume = v
+        ShootSoundPlayer.Volume = v
+        ReloadSoundPlayer.Volume = v
+    end
+})
