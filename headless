@@ -304,6 +304,7 @@ local originalesAnim = setmetatable({}, { __mode = "k" })
 local validados = {}
 local packActual = nil
 local aplicandoPack = false
+local armaEquipada = false
 
 -- Comprueba que todas las animaciones del pack existan antes de aplicarlas
 local function validarPack(pack)
@@ -376,7 +377,7 @@ end
 
 -- Comprueba que el juego no haya devuelto las animaciones originales
 local function mantenerPack()
-	if not packActual or aplicandoPack then return end
+	if not packActual or aplicandoPack or armaEquipada then return end
 	local char = player.Character
 	local animate = char and char:FindFirstChild("Animate")
 	if not animate then return end
@@ -441,18 +442,52 @@ local function configurarSalto(char)
 end
 
 ----------------------------------------------------------------
+-- Arma equipada: se usan las animaciones originales del juego
+----------------------------------------------------------------
+local function sincronizarArma()
+	local char = player.Character
+	local tiene = char ~= nil and char:FindFirstChildOfClass("Tool") ~= nil
+	if tiene == armaEquipada then return end
+	armaEquipada = tiene
+
+	if pistaSaltoActual then
+		pistaSaltoActual:Stop(0)
+		pistaSaltoActual = nil
+	end
+
+	if packActual and not aplicandoPack then
+		local objetivo = nil
+		if not tiene then objetivo = packActual end
+		task.spawn(aplicarPack, objetivo)
+	end
+end
+
+local function conectarArmas(char)
+	char.ChildAdded:Connect(function(o)
+		if o:IsA("Tool") then sincronizarArma() end
+	end)
+	char.ChildRemoved:Connect(function(o)
+		if o:IsA("Tool") then task.defer(sincronizarArma) end
+	end)
+	sincronizarArma()
+end
+
+----------------------------------------------------------------
 -- Reaplicar al reaparecer (rápido, todo en paralelo)
 ----------------------------------------------------------------
 local function reaplicarTodo()
 	if headlessOn then task.spawn(aplicarHeadless) end
 	if korbloxOn then task.spawn(aplicarKorblox) end
-	if packActual then task.spawn(aplicarPack, packActual) end
+	if packActual and not armaEquipada then task.spawn(aplicarPack, packActual) end
 end
 
 player.CharacterAdded:Connect(function(char)
 	task.spawn(configurarSalto, char)
 
 	char:WaitForChild("Humanoid", 10)
+
+	armaEquipada = false
+	conectarArmas(char)
 
 	-- Inmediato
 	reaplicarTodo()
@@ -465,6 +500,7 @@ end)
 
 if player.Character then
 	task.spawn(configurarSalto, player.Character)
+	conectarArmas(player.Character)
 end
 
 ----------------------------------------------------------------
@@ -865,6 +901,7 @@ task.spawn(function()
 		task.wait(0.5)
 		pcall(mantenerHeadless)
 		pcall(mantenerKorblox)
+		pcall(sincronizarArma)
 		pcall(mantenerPack)
 	end
 end)
