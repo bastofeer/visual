@@ -1,1 +1,911 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
+local player = Players.LocalPlayer
+while not player do task.wait() player = Players.LocalPlayer end
+
+----------------------------------------------------------------
+-- Cargar WindUI (con caché de 24 h)
+----------------------------------------------------------------
+local WindUI
+local _version = "1.6.66"
+local uiFileName = "WindUI_Cache_v" .. _version .. ".txt"
+local timeFileName = "WindUI_Cache_v" .. _version .. "_Time.txt"
+
+local ok, result = pcall(function()
+    local cacheValido = false
+    if isfile and isfile(timeFileName) and readfile then
+        local savedTime = tonumber(readfile(timeFileName))
+        if savedTime and (os.time() - savedTime) < 86400 then
+            cacheValido = true
+        end
+    end
+    if cacheValido and isfile and isfile(uiFileName) then
+        local fn = loadstring(readfile(uiFileName))
+        if fn then
+            return fn()
+        elseif delfile then
+            pcall(delfile, uiFileName)
+            pcall(delfile, timeFileName)
+        end
+    end
+    local codigoUi = game:HttpGet("https://github.com/Footagesus/WindUI/releases/download/" .. _version .. "/main.lua")
+    if writefile then
+        writefile(uiFileName, codigoUi)
+        writefile(timeFileName, tostring(os.time()))
+    end
+    return loadstring(codigoUi)()
+end)
+
+if ok and result and type(result) == "table" then
+    WindUI = result
+else
+    warn("Error al cargar WindUI: " .. tostring(result))
+    return
+end
+
+----------------------------------------------------------------
+-- Ventana
+----------------------------------------------------------------
+local Window = WindUI:CreateWindow({
+    Title = "Fran MVS",
+    Author = "Animation , Visual , Sounds V1",
+    Folder = "Nexvyr_WindUI",
+    Acrylic = false,
+    Transparent = false,
+    NewElements = true,
+    HideSearchBar = false,
+    Background = "rbxthumb://type=Asset&id=73620435&w=420&h=420",
+    BackgroundImageTransparency = 0.35,
+    OpenButton = {
+        Title = "Fran MVS",
+        Icon = "rbxthumb://type=Asset&id=118232139384203&w=420&h=420",
+        IconSize = 9,
+        CornerRadius = UDim.new(1),
+        StrokeThickness = 2,
+        Enabled = true,
+        Draggable = true,
+        Scale = 0.9,
+        Color = ColorSequence.new(Color3.fromHex("#110070"), Color3.fromHex("#300364"))
+    },
+    Topbar = { Height = 44, ButtonsType = "Default" }
+})
+
+pcall(function() Window:SetToggleKey(Enum.KeyCode.RightControl) end)
+
+local Tabs = {
+    Items = Window:Tab({ Title = "Items", Icon = "solar:crown-star-bold" }),
+    Animaciones = Window:Tab({ Title = "Animaciones", Icon = "solar:smile-circle-bold" }),
+    Sonidos = Window:Tab({ Title = "Sonidos", Icon = "solar:speaker-bold" }),
+}
+
+----------------------------------------------------------------
+-- Headless (visual) - se reaplica al reaparecer
+----------------------------------------------------------------
+local headlessOn = false
+
+local function limpiarCaras(head, valor)
+    for _, x in ipairs(head:GetChildren()) do
+        if x:IsA("Decal") then x.Transparency = valor end
+    end
+end
+
+local function aplicarHeadless()
+    local char = player.Character
+    if not char then return end
+    local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+    if not head then return end
+
+    local valor = headlessOn and 1 or 0
+    head.Transparency = valor
+    limpiarCaras(head, valor)
+end
+
+local function mantenerHeadless()
+    if not headlessOn then return end
+    local char = player.Character
+    local head = char and char:FindFirstChild("Head")
+    if head then
+        if head.Transparency ~= 1 then head.Transparency = 1 end
+        limpiarCaras(head, 1)
+    end
+end
+
+----------------------------------------------------------------
+-- Korblox (visual) - R15 y R6, se reaplica al reaparecer
+----------------------------------------------------------------
+local korbloxOn = false
+local originalesKorblox = setmetatable({}, { __mode = "k" })
+
+-- { parte, mesh, ocultar, textura }
+local LIMBS_R15 = {
+    { "RightLowerLeg", 902942093, true },
+    { "RightUpperLeg", 902942096, false, 902843398 },
+    { "RightFoot", 902942089, true },
+}
+
+local function aplicarKorblox()
+    local char = player.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    if not hum then return end
+
+    local cascoViejo = char:FindFirstChild("PhantomShell")
+    if cascoViejo then cascoViejo:Destroy() end
+
+    if hum.RigType == Enum.HumanoidRigType.R15 then
+        for _, info in ipairs(LIMBS_R15) do
+            local p = char:FindFirstChild(info[1]) or char:WaitForChild(info[1], 3)
+            if p and p:IsA("MeshPart") then
+                if not originalesKorblox[p] then
+                    originalesKorblox[p] = {
+                        MeshId = p.MeshId,
+                        TextureID = p.TextureID,
+                        Transparency = p.Transparency,
+                    }
+                end
+                local orig = originalesKorblox[p]
+
+                if korbloxOn then
+                    p.MeshId = "http://www.roblox.com/asset/?id=" .. info[2]
+                    if info[3] then p.Transparency = 1 end
+                    if info[4] then p.TextureID = "http://roblox.com/asset/?id=" .. info[4] end
+                else
+                    p.MeshId = orig.MeshId
+                    p.TextureID = orig.TextureID
+                    p.Transparency = orig.Transparency
+                end
+            end
+        end
+    else
+        local base = char:FindFirstChild("Right Leg") or char:WaitForChild("Right Leg", 3)
+        if not base then return end
+
+        if not korbloxOn then
+            base.Transparency = 0
+            return
+        end
+
+        base.Transparency = 1
+
+        local shell = Instance.new("Part")
+        shell.Name = "PhantomShell"
+        shell.Size = Vector3.new(1, 2, 1)
+        shell.CanCollide = false
+        shell.Massless = true
+        shell.Transparency = 1
+        shell.CFrame = base.CFrame * CFrame.new(0, 0.75, 0)
+        shell.Parent = char
+
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = shell
+        weld.Part1 = base
+        weld.Parent = shell
+
+        local mesh = Instance.new("SpecialMesh")
+        mesh.MeshType = Enum.MeshType.FileMesh
+        mesh.MeshId = "http://www.roblox.com/asset/?id=902942093"
+        mesh.TextureId = "http://roblox.com/asset/?id=902843398"
+        mesh.Scale = Vector3.new(0.85, 1.25, 0.85)
+        mesh.Parent = shell
+    end
+end
+
+-- Comprueba que el juego no haya revertido el Korblox
+local function mantenerKorblox()
+    if not korbloxOn then return end
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    if hum.RigType == Enum.HumanoidRigType.R15 then
+        local p = char:FindFirstChild("RightLowerLeg")
+        if p and p:IsA("MeshPart") and not string.find(p.MeshId, "902942093", 1, true) then
+            task.spawn(aplicarKorblox)
+        end
+    else
+        if not char:FindFirstChild("PhantomShell") then
+            task.spawn(aplicarKorblox)
+        end
+    end
+end
+
+----------------------------------------------------------------
+-- Reaplicar al reaparecer
+----------------------------------------------------------------
+local function reaplicarTodo()
+    if headlessOn then task.spawn(aplicarHeadless) end
+    if korbloxOn then task.spawn(aplicarKorblox) end
+end
+
+player.CharacterAdded:Connect(function(char)
+    char:WaitForChild("Humanoid", 10)
+
+    reaplicarTodo()
+
+    -- Refuerzos por si el juego carga la ropa después
+    task.delay(0.3, reaplicarTodo)
+    task.delay(1, reaplicarTodo)
+    task.delay(2.5, reaplicarTodo)
+end)
+
+-- Mantener los efectos (el juego puede revertirlos en partida)
+local hubActivo = true
+task.spawn(function()
+    while hubActivo do
+        task.wait(0.5)
+        pcall(mantenerHeadless)
+        pcall(mantenerKorblox)
+    end
+end)
+
+----------------------------------------------------------------
+-- TAB: Items (Headless + Korblox)
+----------------------------------------------------------------
+Tabs.Items:Section({ Title = "Items", Icon = "solar:crown-star-bold" })
+
+Tabs.Items:Toggle({
+    Title = "Headless",
+    Desc = "Headless visual (solo lo ves tú).",
+    Value = false,
+    Callback = function(v)
+        headlessOn = v
+        task.spawn(aplicarHeadless)
+    end
+})
+
+Tabs.Items:Toggle({
+    Title = "Korblox",
+    Desc = "Korblox visual en R15 y R6 (solo lo ves tú).",
+    Value = false,
+    Callback = function(v)
+        korbloxOn = v
+        task.spawn(aplicarKorblox)
+    end
+})
+
+----------------------------------------------------------------
+-- TAB: Animaciones (tomada de KEVEN HUB)
+----------------------------------------------------------------
+do
+    local animacionActualActiva = nil
+    local misAnimacionesOriginales = nil
+
+    local animationData = {
+        ["Old School"] = { Walk = 10921244891, Run = 10921240218, Jump = 10921242013, Fall = 10921241244, SwimIdle = 10921244018, Swim = 10921243048, Idle = 10921230744, Idle2 = 10921232093, Climb = 10921229866 },
+        ["Adidas Sports"] = { Walk = 18537392113, Run = 18537384940, Jump = 18537380791, Fall = 18537367238, SwimIdle = 18537387180, Swim = 18537389531, Idle = 18537376492, Idle2 = 18537371272, Climb = 18537363391 },
+        ["Adidas Community"] = { Walk = 122150855457006, Run = 82598234841035, Jump = 75290611992385, Fall = 98600215928904, SwimIdle = 109346520324160, Swim = 133308483266208, Idle = 122257458498464, Idle2 = 102357151005774, Climb = 88763136693023 },
+        ["Adidas Aura"] = { Walk = 83842218823011, Run = 118320322718866, Jump = 109996626521204, Fall = 95603166884636, SwimIdle = 94922130551805, Swim = 134530128383903, Idle = 110211186840347, Idle2 = 114191137265065, Climb = 97824616490448 },
+        ["Wicked Popular"] = { Walk = 92072849924640, Run = 72301599441680, Jump = 104325245285198, Fall = 121152442762481, Idle = 118832222982049, Idle2 = 76049494037641, SwimIdle = 113199415118199, Swim = 99384245425157, Climb = 131326830509784 },
+        ["Elder"] = { Walk = 10921111375, Run = 10921104374, Jump = 10921107367, Fall = 10921105765, SwimIdle = 10921110146, Swim = 10921108971, Idle = 10921101664, Idle2 = 10921102574, Climb = 10921100400 },
+        ["Zombie"] = { Walk = 10921355261, Run = 616163682, Jump = 10921351278, Fall = 10921350320, SwimIdle = 10921353442, Swim = 10921352344, Idle = 10921344533, Idle2 = 10921345304, Climb = 10921343576 },
+        ["Mage"] = { Walk = 10921152678, Run = 10921148209, Jump = 10921149743, Fall = 10921148939, SwimIdle = 10921151661, Swim = 10921150788, Idle = 10921144709, Idle2 = 10921145797, Climb = 10921143404 },
+        ["Catwalk Glam"] = { Walk = 109168724482748, Run = 81024476153754, Jump = 116936326516985, Fall = 92294537340807, SwimIdle = 98854111361360, Swim = 134591743181628, Idle = 133806214992291, Idle2 = 94970088341563, Climb = 119377220967554 },
+        ["Astronaut"] = { Walk = 10921046031, Run = 10921039308, Jump = 10921042494, Fall = 10921040576, SwimIdle = 10921045006, Swim = 10921044000, Idle = 10921034824, Idle2 = 10921036806, Climb = 10921032124 },
+        ['Wicked "Dancing Through Life"'] = { Walk = 73718308412641, Run = 135515454877967, Jump = 78508480717326, Fall = 78147885297412, SwimIdle = 129183123083281, Swim = 110657013921774, Idle = 92849173543269, Idle2 = 132238900951109, Climb = 129447497744818 },
+        ["Werewolf"] = { Walk = 10921342074, Run = 10921336997, Fall = 10921337907, SwimIdle = 10921341319, Swim = 10921340419, Idle = 10921330408, Idle2 = 10921333667, Climb = 10921329322 },
+        ["Superhero"] = { Walk = 10921298616, Run = 10921291831, Jump = 10921294559, Fall = 10921293373, SwimIdle = 10921297391, Swim = 10921295495, Idle = 10921288909, Idle2 = 10921290167, Climb = 10921286911 },
+        ["Toy"] = { Walk = 10921312010, Run = 10921306285, Jump = 10921308158, Fall = 10921307241, SwimIdle = 10921310341, Swim = 10921309319, Idle = 10921301576, Climb = 10921300839 },
+        ["No Boundaries"] = { Walk = 18747074203, Run = 18747070484, Jump = 18747069148, Fall = 18747062535, SwimIdle = 18747071682, Swim = 18747073181, Idle = 18747067405, Idle2 = 18747063918, Climb = 18747060903 },
+        ["NFL"] = { Walk = 110358958299415, Run = 117333533048078, Jump = 119846112151352, Fall = 129773241321032, SwimIdle = 79090109939093, Swim = 132697394189921, Idle = 92080889861410, Idle2 = 74451233229259, Climb = 134630013742019 },
+        ["Amazon Unboxed"] = { Walk = 90478085024465, Run = 134824450619865, Jump = 121454505477205, Fall = 94788218468396, SwimIdle = 129126268464847, Swim = 105962919001086, Idle = 98281136301627, Climb = 121145883950231 },
+        ["Vampire"] = { Walk = 10921326949, Run = 10921320299, Jump = 10921322186, Fall = 10921321317, SwimIdle = 10921325443, Swim = 10921324408, Idle = 10921315373, Climb = 10921314188 },
+        ["Ninja"] = { Walk = 656121766, Run = 656118852, Jump = 656117878, Fall = 656115606, SwimIdle = 656121397, Swim = 656119721, Idle = 656117400, Idle2 = 656118341, Climb = 656114359 },
+        ["Robot"] = { Walk = 616095330, Run = 616091570, Jump = 616090535, Fall = 616087089, SwimIdle = 616094091, Swim = 616092998, Idle = 616088211, Idle2 = 616089559, Climb = 616086039 },
+        ["Levitation"] = { Walk = 616013216, Run = 616010382, Jump = 616008936, Fall = 616005863, SwimIdle = 616012453, Swim = 616011509, Idle = 616006778, Idle2 = 616008087, Climb = 616003713 },
+        ["Stylish"] = { Walk = 616146177, Run = 616140816, Jump = 616139451, Fall = 616134815, SwimIdle = 616144772, Swim = 616143378, Idle = 616136790, Idle2 = 616138447, Climb = 616133594 },
+        ["Bubbly"] = { Walk = 910034870, Run = 910025107, Jump = 910016857, Fall = 910001910, SwimIdle = 910030921, Swim = 910028158, Idle = 910004836, Idle2 = 910009958, Climb = 909997997 },
+        ["Cartoon"] = { Walk = 742640026, Run = 742638842, Jump = 742637942, Fall = 742637151, SwimIdle = 742639812, Swim = 742639220, Idle = 742637544, Idle2 = 742638445, Climb = 742636889 }
+    }
+
+    local function clearAllAnimations()
+        local char = player.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        for _, track in pairs(hum:GetPlayingAnimationTracks()) do track:Stop(0) track:Destroy() end
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, track in pairs(animator:GetPlayingAnimationTracks()) do track:Stop(0) track:Destroy() end
+        end
+        task.wait(0.1)
+    end
+
+    local function applyCustomAnims(customData)
+        if not customData then return end
+        local char = player.Character
+        if not char then return end
+        clearAllAnimations()
+        local animate = char:FindFirstChild("Animate")
+        if not animate then return end
+
+        if not misAnimacionesOriginales then
+            local function getAnim(folderName, animName)
+                local folder = animate:FindFirstChild(folderName)
+                if folder then
+                    local anim = folder:FindFirstChild(animName)
+                    if anim and anim:IsA("Animation") then
+                        local idStr = anim.AnimationId:match("%d+")
+                        if idStr then return tonumber(idStr) end
+                    end
+                end
+                return nil
+            end
+            misAnimacionesOriginales = {
+                Idle = getAnim("idle", "Animation1") or 507766666,
+                Idle2 = getAnim("idle", "Animation2") or 507766951,
+                Walk = getAnim("walk", "WalkAnim") or 507777826,
+                Run = getAnim("run", "RunAnim") or 507767714,
+                Jump = getAnim("jump", "JumpAnim") or 507765000,
+                Climb = getAnim("climb", "ClimbAnim") or 507765644,
+                Fall = getAnim("fall", "FallAnim") or 507767968,
+                Swim = getAnim("swim", "Swim") or 507784897,
+                SwimIdle = getAnim("swimidle", "SwimIdle") or 507785072
+            }
+        end
+
+        animate.Disabled = true
+        task.wait(0.1)
+
+        local function updateAnimation(folderName, animName, animId)
+            if not animId then return end
+            local folder = animate:FindFirstChild(folderName)
+            if folder then
+                local anim = folder:FindFirstChild(animName)
+                if anim and anim:IsA("Animation") then
+                    anim.AnimationId = "rbxassetid://" .. tostring(animId)
+                end
+            end
+        end
+
+        updateAnimation("idle", "Animation1", customData.Idle)
+        updateAnimation("idle", "Animation2", customData.Idle2 or customData.Idle)
+        updateAnimation("walk", "WalkAnim", customData.Walk)
+        updateAnimation("run", "RunAnim", customData.Run)
+        updateAnimation("jump", "JumpAnim", customData.Jump)
+        updateAnimation("climb", "ClimbAnim", customData.Climb)
+        updateAnimation("fall", "FallAnim", customData.Fall)
+        updateAnimation("swim", "Swim", customData.Swim)
+        updateAnimation("swimidle", "SwimIdle", customData.SwimIdle or customData.Swim)
+
+        task.wait(0.1)
+        animate.Disabled = false
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Landed)
+            task.wait(0.05)
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+        end
+    end
+
+    task.spawn(function()
+        while task.wait(0.2) do
+            local char = player.Character
+            if not char then continue end
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if not hum then continue end
+            if hum.Health <= 0 then continue end
+            if hum.MoveDirection.Magnitude >= 0.1 then continue end
+
+            local animate = char:FindFirstChild("Animate")
+            if not animate then continue end
+
+            local walkIds = {}
+            local walkFolder = animate:FindFirstChild("walk")
+            local runFolder = animate:FindFirstChild("run")
+            if walkFolder then
+                for _, anim in ipairs(walkFolder:GetChildren()) do
+                    if anim:IsA("Animation") then
+                        table.insert(walkIds, anim.AnimationId)
+                    end
+                end
+            end
+            if runFolder then
+                for _, anim in ipairs(runFolder:GetChildren()) do
+                    if anim:IsA("Animation") then
+                        table.insert(walkIds, anim.AnimationId)
+                    end
+                end
+            end
+
+            if #walkIds == 0 then continue end
+
+            local animator = hum:FindFirstChildOfClass("Animator")
+            if animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if track.Animation and table.find(walkIds, track.Animation.AnimationId) then
+                        track:Stop(0)
+                    end
+                end
+            end
+        end
+    end)
+
+    player.CharacterAdded:Connect(function()
+        if animacionActualActiva then
+            task.spawn(function()
+                task.wait(0.8)
+                applyCustomAnims(animacionActualActiva)
+            end)
+        end
+    end)
+
+    local animList = {"Ninguno"}
+    for name, _ in pairs(animationData) do table.insert(animList, name) end
+    table.sort(animList)
+
+    Tabs.Animaciones:Section({Title = "Paquetes Completos", Icon = "solar:folder-with-files-bold"})
+
+    local selectedBundleCompleto = "Ninguno"
+    Tabs.Animaciones:Dropdown({ Title = "Elegir Paquete", Values = animList, Value = "Ninguno", Callback = function(Value) selectedBundleCompleto = Value end })
+
+    Tabs.Animaciones:Button({
+        Title = "Aplicar Paquete Completo",
+        Callback = function()
+            if selectedBundleCompleto == "Ninguno" then return end
+            task.spawn(function()
+                animacionActualActiva = animationData[selectedBundleCompleto]
+                applyCustomAnims(animacionActualActiva)
+            end)
+        end
+    })
+
+    Tabs.Animaciones:Button({
+        Title = "Restaurar Default",
+        Callback = function()
+            task.spawn(function()
+                local defaultAnims = misAnimacionesOriginales or {
+                    Idle = 507766666, Idle2 = 507766951, Walk = 507777826, Run = 507767714,
+                    Jump = 507765000, Climb = 507765644, Fall = 507767968, Swim = 507784897, SwimIdle = 507785072
+                }
+                animacionActualActiva = nil
+                applyCustomAnims(defaultAnims)
+            end)
+        end
+    })
+
+    Tabs.Animaciones:Space()
+    Tabs.Animaciones:Divider()
+    Tabs.Animaciones:Space()
+    Tabs.Animaciones:Section({Title = "Mezclador de Animaciones", Icon = "solar:layers-bold"})
+
+    local mixParts = { Idle = "Ninguno", Walk = "Ninguno", Run = "Ninguno", Jump = "Ninguno", Fall = "Ninguno", Climb = "Ninguno", Swim = "Ninguno" }
+
+    Tabs.Animaciones:Dropdown({Title = "Reposo", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Idle = Value end})
+    Tabs.Animaciones:Dropdown({Title = "Caminar", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Walk = Value end})
+    Tabs.Animaciones:Dropdown({Title = "Correr", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Run = Value end})
+    Tabs.Animaciones:Dropdown({Title = "Saltar", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Jump = Value end})
+    Tabs.Animaciones:Dropdown({Title = "Caer", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Fall = Value end})
+    Tabs.Animaciones:Dropdown({Title = "Escalar", Values = animList, Value = "Ninguno", Callback = function(Value) mixParts.Climb = Value end})
+
+    Tabs.Animaciones:Button({
+        Title = "Combinar y Aplicar",
+        Callback = function()
+            task.spawn(function()
+                local customMix = {}
+                if mixParts.Idle ~= "Ninguno" then
+                    customMix.Idle = animationData[mixParts.Idle].Idle
+                    customMix.Idle2 = animationData[mixParts.Idle].Idle2
+                end
+                if mixParts.Walk ~= "Ninguno" then customMix.Walk = animationData[mixParts.Walk].Walk end
+                if mixParts.Run ~= "Ninguno" then customMix.Run = animationData[mixParts.Run].Run end
+                if mixParts.Jump ~= "Ninguno" then customMix.Jump = animationData[mixParts.Jump].Jump end
+                if mixParts.Fall ~= "Ninguno" then customMix.Fall = animationData[mixParts.Fall].Fall end
+                if mixParts.Climb ~= "Ninguno" then customMix.Climb = animationData[mixParts.Climb].Climb end
+                local hasValues = false
+                for _, v in pairs(customMix) do if v then hasValues = true break end end
+                if hasValues then
+                    animacionActualActiva = customMix
+                    applyCustomAnims(animacionActualActiva)
+                end
+            end)
+        end
+    })
+end
+
+----------------------------------------------------------------
+-- TAB: Sonidos
+----------------------------------------------------------------
+local function esCuchillo(item)
+    if not item or not item:IsA("Tool") then return false end
+    if item:FindFirstChild("Slash") or item:FindFirstChild("SlashStart") then return true end
+    local nombre = string.lower(item.Name)
+    if string.find(nombre, "knife") or string.find(nombre, "cuchillo") or string.find(nombre, "dagger") then return true end
+    return false
+end
+
+local function estaRecargando(arma)
+    if not arma or not arma:IsA("Tool") then return false end
+
+    for _, name in ipairs({"Reloading", "IsReloading", "reloading", "isReloading", "Reload", "reload"}) do
+        local v = arma:GetAttribute(name)
+        if v == true or v == "true" then return true end
+    end
+
+    for _, child in ipairs(arma:GetChildren()) do
+        if child:IsA("BoolValue") and child.Value == true then
+            local n = string.lower(child.Name)
+            if string.find(n, "reload") or string.find(n, "recarg") then
+                return true
+            end
+        end
+    end
+
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+            local animId = track.Animation and track.Animation.AnimationId or ""
+            if string.find(string.lower(animId), "reload") then
+                return true
+            end
+        end
+    end
+
+    for _, s in ipairs(arma:GetDescendants()) do
+        if s:IsA("Sound") and s.Playing then
+            local n = string.lower(s.Name)
+            if string.find(n, "reload") or string.find(n, "recarg") then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local KillSoundEnabled = false
+local RecargaDisparoEnabled = false
+local SelectedKillSound = "Onichaaan"
+local KillSoundVolume = 1
+
+local KillSounds = {
+    { Name = "Onichaaan",       Id = "114361503583259" },
+    { Name = "Omagaaa",         Id = "4496966777" },
+    { Name = "korummm",         Id = "119896940405402" },
+    { Name = "FAAAH XD",        Id = "92076037937225" },
+    { Name = "Campana meme",    Id = "107378927201728" },
+    { Name = "Enrique",         Id = "100688006999379" },
+    { Name = "Magia de anime",  Id = "109296938403067" },
+    { Name = "Risa anime",      Id = "93739527256723" },
+    { Name = "Gemido",          Id = "94981264286350" },
+    { Name = "Magic 2",         Id = "100507897550384" },
+    { Name = "OwO",             Id = "71942674274967" },
+    { Name = "SEMPAI >.<",      Id = "115498703521334" },
+    { Name = "Ahhh:3",          Id = "83559496188823" },
+    { Name = "ñyaa >//~//<",    Id = "78798011197804" },
+}
+
+local KillSoundPlayer = Instance.new("Sound")
+KillSoundPlayer.Name = "NexvyrKillSound"
+KillSoundPlayer.Volume = 1
+KillSoundPlayer.Looped = false
+KillSoundPlayer.Parent = SoundService
+
+local ShootReloadOptions = {
+    ["Revolver + Recarga"]     = { Shoot = "680140087",       Reload = "138084889" },
+    ["Magia de Anime"]         = { Shoot = "109296938403067", Reload = nil },
+    ["Láser + Recarga láser"]  = { Shoot = "4400449399",      Reload = "129456040607483" },
+}
+local SelectedShootReload = "Revolver + Recarga"
+
+local SHOOT_SOUND_MAX_DURATION = 1.5
+local shootSoundToken = 0
+local lastShootSoundTime = 0
+local SHOOT_SOUND_MIN_INTERVAL = 0.05
+
+local ShootSoundPlayer = Instance.new("Sound")
+ShootSoundPlayer.Name = "NexvyrShootSound"
+ShootSoundPlayer.Volume = 1
+ShootSoundPlayer.Looped = false
+ShootSoundPlayer.Parent = SoundService
+
+local ReloadSoundPlayer = Instance.new("Sound")
+ReloadSoundPlayer.Name = "NexvyrReloadSound"
+ReloadSoundPlayer.Volume = 1
+ReloadSoundPlayer.Looped = false
+ReloadSoundPlayer.Parent = SoundService
+
+local function PlayShootSound()
+    if not RecargaDisparoEnabled then return end
+    local cfg = ShootReloadOptions[SelectedShootReload]
+    if not cfg or not cfg.Shoot then return end
+    local now = tick()
+    if now - lastShootSoundTime < SHOOT_SOUND_MIN_INTERVAL then return end
+    lastShootSoundTime = now
+    shootSoundToken = shootSoundToken + 1
+    local myToken = shootSoundToken
+    ShootSoundPlayer:Stop()
+    ShootSoundPlayer.SoundId = "rbxassetid://" .. cfg.Shoot
+    ShootSoundPlayer.Volume = KillSoundVolume
+    ShootSoundPlayer:Play()
+    task.delay(SHOOT_SOUND_MAX_DURATION, function()
+        if shootSoundToken == myToken and ShootSoundPlayer.Playing then
+            ShootSoundPlayer:Stop()
+        end
+    end)
+end
+
+local function PlayReloadSound()
+    if not RecargaDisparoEnabled then return end
+    local cfg = ShootReloadOptions[SelectedShootReload]
+    if not cfg or not cfg.Reload then return end
+    ReloadSoundPlayer:Stop()
+    ReloadSoundPlayer.SoundId = "rbxassetid://" .. cfg.Reload
+    ReloadSoundPlayer.Volume = KillSoundVolume
+    ReloadSoundPlayer:Play()
+end
+
+local FIRE_SOUND_KEYWORDS = {
+    "fire","shoot","shot","gun","burst","shotgun","gunshot","muzzle","rifle","pistol","shooting","firing"
+}
+
+local function isFireSound(s)
+    if not s:IsA("Sound") then return false end
+    local n = string.lower(s.Name)
+    for _, kw in ipairs(FIRE_SOUND_KEYWORDS) do
+        if string.find(n, kw, 1, true) then return true end
+    end
+    return false
+end
+
+local function HookFireSound(s)
+    if not s:IsA("Sound") then return end
+    if not isFireSound(s) then return end
+    if s:GetAttribute("NexvyrFireHooked") then return end
+    s:SetAttribute("NexvyrFireHooked", true)
+    s.Played:Connect(function()
+        if not RecargaDisparoEnabled then return end
+        local char = player.Character
+        if not char then return end
+        if s:IsDescendantOf(char) or s:IsDescendantOf(player:FindFirstChildOfClass("Backpack") or char) then
+            PlayShootSound()
+        end
+    end)
+end
+
+local function HookShootOnTool(tool)
+    if not tool or not tool:IsA("Tool") then return end
+    for _, d in ipairs(tool:GetDescendants()) do HookFireSound(d) end
+    if not tool:GetAttribute("NexvyrToolHooked") then
+        tool:SetAttribute("NexvyrToolHooked", true)
+        tool.DescendantAdded:Connect(HookFireSound)
+    end
+end
+
+local function HookShootOnRoot(root)
+    if not root then return end
+    for _, child in ipairs(root:GetChildren()) do
+        if child:IsA("Tool") then HookShootOnTool(child) end
+    end
+    root.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then HookShootOnTool(child) end
+    end)
+end
+
+task.spawn(function()
+    local lastReloadState = false
+    while hubActivo do
+        task.wait(0.05)
+        if not RecargaDisparoEnabled then lastReloadState = false continue end
+        local char = player.Character
+        if not char then lastReloadState = false continue end
+        local arma = char:FindFirstChildOfClass("Tool")
+        if not arma or esCuchillo(arma) then lastReloadState = false continue end
+        local recargando = estaRecargando(arma)
+        if recargando and not lastReloadState then PlayReloadSound() end
+        lastReloadState = recargando
+    end
+end)
+
+local function GetKillSoundIdByName(soundName)
+    for _, s in ipairs(KillSounds) do
+        if s.Name == soundName then return s.Id end
+    end
+    return KillSounds[1].Id
+end
+
+local function PlayKillSound()
+    if not KillSoundEnabled then return end
+    KillSoundPlayer:Stop()
+    KillSoundPlayer.SoundId = "rbxassetid://" .. GetKillSoundIdByName(SelectedKillSound)
+    KillSoundPlayer.Volume = KillSoundVolume
+    KillSoundPlayer:Play()
+end
+
+local lastKillSoundTime = 0
+local KILL_SOUND_COOLDOWN = 0.08
+local function TryPlayKillSound()
+    if not KillSoundEnabled then return end
+    local now = tick()
+    if now - lastKillSoundTime < KILL_SOUND_COOLDOWN then return end
+    lastKillSoundTime = now
+    PlayKillSound()
+end
+
+local KILL_STAT_NAMES = { kos = true, kills = true, kill = true, ko = true, killed = true, eliminations = true, kills_count = true }
+
+local function HookStatValue(stat)
+    if not stat then return end
+    if not (stat:IsA("IntValue") or stat:IsA("NumberValue")) then return end
+    if not KILL_STAT_NAMES[string.lower(stat.Name)] then return end
+    if stat:GetAttribute("NexvyrKOHooked") then return end
+    stat:SetAttribute("NexvyrKOHooked", true)
+    local lastVal = stat.Value
+    stat:GetPropertyChangedSignal("Value"):Connect(function()
+        if stat.Value > lastVal then TryPlayKillSound() end
+        lastVal = stat.Value
+    end)
+end
+
+local function HookLeaderstatsContainer(container)
+    if not container then return end
+    for _, stat in ipairs(container:GetChildren()) do HookStatValue(stat) end
+    container.ChildAdded:Connect(HookStatValue)
+end
+
+local KILL_ATTR_NAMES = {"KOs","Kills","kos","kills","KO","killed","Eliminations"}
+for _, attrName in ipairs(KILL_ATTR_NAMES) do
+    local lastVal = tonumber(player:GetAttribute(attrName))
+    player:GetAttributeChangedSignal(attrName):Connect(function()
+        local newVal = tonumber(player:GetAttribute(attrName))
+        if newVal ~= nil and lastVal ~= nil and newVal > lastVal then TryPlayKillSound() end
+        lastVal = newVal
+    end)
+end
+
+if player:FindFirstChild("leaderstats") then HookLeaderstatsContainer(player:FindFirstChild("leaderstats")) end
+for _, containerName in ipairs({"Stats","stats","PlayerStats"}) do
+    local cont = player:FindFirstChild(containerName)
+    if cont then HookLeaderstatsContainer(cont) end
+end
+player.ChildAdded:Connect(function(child)
+    if child.Name == "leaderstats" then HookLeaderstatsContainer(child) end
+    for _, containerName in ipairs({"Stats","stats","PlayerStats"}) do
+        if child.Name == containerName then HookLeaderstatsContainer(child) end
+    end
+end)
+
+local function HookKillOnCharacter(character)
+    local humanoid = character:WaitForChild("Humanoid", 5)
+    if not humanoid then return end
+    humanoid.Died:Connect(function()
+        if not KillSoundEnabled then return end
+        local tag = humanoid:FindFirstChild("creator")
+        if tag and tag.Value == player then TryPlayKillSound() end
+    end)
+end
+
+local function HookKillPlayer(targetPlayer)
+    if targetPlayer == player then return end
+    if targetPlayer.Character then task.spawn(HookKillOnCharacter, targetPlayer.Character) end
+    targetPlayer.CharacterAdded:Connect(HookKillOnCharacter)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do HookKillPlayer(p) end
+Players.PlayerAdded:Connect(HookKillPlayer)
+
+-- Silenciar el sonido original de las armas cuando "Recarga + disparo" está activo
+local OriginalGunVolumes = {}
+local HookedGunSounds = setmetatable({}, { __mode = "k" })
+
+local function MuteOwnSound(s)
+    if not s:IsA("Sound") then return end
+    if s.Name == "NexvyrKillSound" or s.Name == "NexvyrShootSound" or s.Name == "NexvyrReloadSound" then return end
+    if OriginalGunVolumes[s] == nil and s.Volume > 0 then OriginalGunVolumes[s] = s.Volume end
+    if RecargaDisparoEnabled then s.Volume = 0 end
+    if not HookedGunSounds[s] then
+        HookedGunSounds[s] = true
+        s:GetPropertyChangedSignal("Volume"):Connect(function()
+            if RecargaDisparoEnabled and s.Volume ~= 0 then
+                OriginalGunVolumes[s] = s.Volume
+                s.Volume = 0
+            end
+        end)
+        s.Played:Connect(function()
+            if RecargaDisparoEnabled then s.Volume = 0 end
+        end)
+    end
+end
+
+local function HookOwnRoot(root)
+    if not root then return end
+    for _, d in ipairs(root:GetDescendants()) do MuteOwnSound(d) end
+    root.DescendantAdded:Connect(MuteOwnSound)
+end
+
+local function ApplyMuteState(state)
+    if state then
+        for s in pairs(OriginalGunVolumes) do
+            if s.Parent then s.Volume = 0 end
+        end
+        if player.Character then
+            for _, d in ipairs(player.Character:GetDescendants()) do MuteOwnSound(d) end
+        end
+        local backpack = player:FindFirstChildOfClass("Backpack")
+        if backpack then
+            for _, d in ipairs(backpack:GetDescendants()) do MuteOwnSound(d) end
+        end
+    else
+        for s, v in pairs(OriginalGunVolumes) do
+            if s.Parent then s.Volume = v end
+        end
+    end
+end
+
+if player.Character then
+    HookOwnRoot(player.Character)
+    HookShootOnRoot(player.Character)
+end
+if player:FindFirstChildOfClass("Backpack") then
+    HookOwnRoot(player:FindFirstChildOfClass("Backpack"))
+    HookShootOnRoot(player:FindFirstChildOfClass("Backpack"))
+end
+player.CharacterAdded:Connect(function(c)
+    HookOwnRoot(c)
+    HookShootOnRoot(c)
+    local bp = player:WaitForChild("Backpack", 5)
+    if bp then
+        HookOwnRoot(bp)
+        HookShootOnRoot(bp)
+    end
+    task.wait(2)
+    if RecargaDisparoEnabled then ApplyMuteState(true) end
+end)
+
+Tabs.Sonidos:Section({ Title = "Sonido de Muerte", Icon = "solar:speaker-bold" })
+
+Tabs.Sonidos:Toggle({
+    Title = "Sonido de Kill",
+    Value = false,
+    Callback = function(v)
+        KillSoundEnabled = v
+        if not v then KillSoundPlayer:Stop() end
+    end
+})
+
+local KillSoundDropdownValues = {}
+for _, s in ipairs(KillSounds) do table.insert(KillSoundDropdownValues, s.Name) end
+
+Tabs.Sonidos:Dropdown({
+    Title = "Sonido de muerte",
+    Values = KillSoundDropdownValues,
+    Value = "Onichaaan",
+    Callback = function(selected) SelectedKillSound = selected end
+})
+
+Tabs.Sonidos:Section({ Title = "Disparo y Recarga", Icon = "solar:target-bold" })
+
+Tabs.Sonidos:Toggle({
+    Title = "Recarga + disparo",
+    Value = false,
+    Callback = function(v)
+        RecargaDisparoEnabled = v
+        if not v then
+            ShootSoundPlayer:Stop()
+            ReloadSoundPlayer:Stop()
+        end
+        ApplyMuteState(v)
+    end
+})
+
+Tabs.Sonidos:Dropdown({
+    Title = "Sonido de disparo",
+    Values = { "Revolver + Recarga", "Magia de Anime", "Láser + Recarga láser" },
+    Value = "Revolver + Recarga",
+    Callback = function(selected) SelectedShootReload = selected end
+})
+
+Tabs.Sonidos:Slider({
+    Title = "Volumen",
+    Step = 0.1,
+    Value = { Min = 1, Max = 3, Default = 1 },
+    Callback = function(v)
+        KillSoundVolume = v
+        KillSoundPlayer.Volume = v
+        ShootSoundPlayer.Volume = v
+        ReloadSoundPlayer.Volume = v
+    end
+})
