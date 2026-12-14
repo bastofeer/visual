@@ -1,0 +1,284 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+
+local TECLA_MOSTRAR = Enum.KeyCode.RightControl
+
+local COL = {
+	fondo = Color3.fromRGB(16, 10, 12),
+	barra = Color3.fromRGB(28, 14, 18),
+	tarjeta = Color3.fromRGB(38, 18, 24),
+	tarjetaHover = Color3.fromRGB(54, 24, 32),
+	acento = Color3.fromRGB(230, 25, 45),
+	acento2 = Color3.fromRGB(255, 85, 85),
+	off = Color3.fromRGB(80, 48, 56),
+	texto = Color3.fromRGB(255, 255, 255),
+	sub = Color3.fromRGB(255, 120, 130),
+}
+
+local headlessOn = false
+
+local function aplicarHeadless()
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then return end
+
+	head.Transparency = headlessOn and 1 or 0
+	for _, hijo in ipairs(head:GetChildren()) do
+		if hijo:IsA("Decal") then
+			hijo.Transparency = headlessOn and 1 or 0
+		end
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	char:WaitForChild("Head", 10)
+	task.wait(0.5)
+	aplicarHeadless()
+end)
+
+local function tween(obj, tiempo, props, estilo, dir)
+	local tw = TweenService:Create(
+		obj,
+		TweenInfo.new(tiempo, estilo or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+		props
+	)
+	tw:Play()
+	return tw
+end
+
+local function redondear(obj, radio)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radio)
+	c.Parent = obj
+	return c
+end
+
+local function crearTexto(padre, texto, tam, color, fuente, tamano, alineacion)
+	local l = Instance.new("TextLabel")
+	l.Size = tam
+	l.BackgroundTransparency = 1
+	l.Text = texto
+	l.TextColor3 = color
+	l.Font = fuente
+	l.TextSize = tamano
+	l.TextXAlignment = alineacion or Enum.TextXAlignment.Left
+	l.Parent = padre
+	return l
+end
+
+local function hacerArrastrable(objetivo, manija)
+	local arrastrando, inicio, posInicial = false, nil, nil
+
+	manija.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			arrastrando = true
+			inicio = input.Position
+			posInicial = objetivo.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					arrastrando = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if arrastrando and (input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - inicio
+			objetivo.Position = UDim2.new(
+				posInicial.X.Scale, posInicial.X.Offset + delta.X,
+				posInicial.Y.Scale, posInicial.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FranVisual"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999999
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local POS_BASE = UDim2.new(0.5, 0, 0.5, 0)
+
+local main = Instance.new("CanvasGroup")
+main.Name = "Principal"
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Size = UDim2.fromOffset(280, 170)
+main.Position = POS_BASE
+main.BackgroundColor3 = COL.fondo
+main.BorderSizePixel = 0
+main.GroupTransparency = 1
+main.Parent = screenGui
+redondear(main, 16)
+
+local mainScale = Instance.new("UIScale")
+mainScale.Scale = 0.6
+mainScale.Parent = main
+
+local borde = Instance.new("UIStroke")
+borde.Thickness = 2
+borde.Color = Color3.new(1, 1, 1)
+borde.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+borde.Parent = main
+
+local degradado = Instance.new("UIGradient")
+degradado.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, COL.acento),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 140, 140)),
+	ColorSequenceKeypoint.new(1, COL.acento),
+})
+degradado.Parent = borde
+
+TweenService:Create(
+	degradado,
+	TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+	{ Rotation = 360 }
+):Play()
+
+local cabecera = Instance.new("Frame")
+cabecera.Size = UDim2.new(1, 0, 0, 52)
+cabecera.BackgroundColor3 = COL.barra
+cabecera.BorderSizePixel = 0
+cabecera.Parent = main
+
+local titulo = crearTexto(cabecera, "", UDim2.new(1, -110, 0, 24),
+	COL.texto, Enum.Font.GothamBold, 18)
+titulo.Position = UDim2.fromOffset(16, 8)
+
+local subtitulo = crearTexto(cabecera, "Headless", UDim2.new(1, -110, 0, 16),
+	COL.sub, Enum.Font.GothamMedium, 12)
+subtitulo.Position = UDim2.fromOffset(16, 29)
+
+local lineaAcento = Instance.new("Frame")
+lineaAcento.Size = UDim2.new(1, 0, 0, 2)
+lineaAcento.Position = UDim2.new(0, 0, 0, 52)
+lineaAcento.BorderSizePixel = 0
+lineaAcento.BackgroundColor3 = Color3.new(1, 1, 1)
+lineaAcento.Parent = main
+
+local gLinea = Instance.new("UIGradient")
+gLinea.Color = ColorSequence.new(COL.acento, COL.acento2)
+gLinea.Parent = lineaAcento
+
+local botonX = Instance.new("TextButton")
+botonX.Size = UDim2.fromOffset(70, 28)
+botonX.Position = UDim2.new(1, -82, 0, 12)
+botonX.BackgroundColor3 = COL.off
+botonX.Text = "Cerrar"
+botonX.TextColor3 = COL.texto
+botonX.Font = Enum.Font.GothamBold
+botonX.TextSize = 13
+botonX.AutoButtonColor = false
+botonX.Parent = cabecera
+redondear(botonX, 8)
+
+botonX.MouseEnter:Connect(function()
+	tween(botonX, 0.15, { BackgroundColor3 = COL.acento })
+end)
+botonX.MouseLeave:Connect(function()
+	tween(botonX, 0.15, { BackgroundColor3 = COL.off })
+end)
+
+local tarjeta = Instance.new("TextButton")
+tarjeta.Size = UDim2.new(1, -32, 0, 60)
+tarjeta.Position = UDim2.fromOffset(16, 70)
+tarjeta.BackgroundColor3 = COL.tarjeta
+tarjeta.Text = ""
+tarjeta.AutoButtonColor = false
+tarjeta.Parent = main
+redondear(tarjeta, 12)
+
+local nombre = crearTexto(tarjeta, "HeadVisual", UDim2.new(1, -90, 1, 0),
+	COL.texto, Enum.Font.GothamBold, 17)
+nombre.Position = UDim2.fromOffset(16, 0)
+
+local pista = Instance.new("Frame")
+pista.Size = UDim2.fromOffset(50, 26)
+pista.AnchorPoint = Vector2.new(1, 0.5)
+pista.Position = UDim2.new(1, -14, 0.5, 0)
+pista.BackgroundColor3 = COL.off
+pista.BorderSizePixel = 0
+pista.Parent = tarjeta
+redondear(pista, 13)
+
+local perilla = Instance.new("Frame")
+perilla.Size = UDim2.fromOffset(20, 20)
+perilla.AnchorPoint = Vector2.new(0, 0.5)
+perilla.Position = UDim2.new(0, 3, 0.5, 0)
+perilla.BackgroundColor3 = COL.texto
+perilla.BorderSizePixel = 0
+perilla.Parent = pista
+redondear(perilla, 10)
+
+local function actualizarUI()
+	tween(perilla, 0.3, {
+		Position = headlessOn and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+	}, Enum.EasingStyle.Back)
+	tween(pista, 0.25, { BackgroundColor3 = headlessOn and COL.acento or COL.off })
+end
+
+tarjeta.Activated:Connect(function()
+	headlessOn = not headlessOn
+	aplicarHeadless()
+	actualizarUI()
+end)
+
+tarjeta.MouseEnter:Connect(function()
+	tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjetaHover })
+end)
+tarjeta.MouseLeave:Connect(function()
+	tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjeta })
+end)
+
+local visible = false
+
+local function mostrarVentana()
+	visible = true
+	main.Visible = true
+	tween(mainScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+	tween(main, 0.4, { GroupTransparency = 0 })
+end
+
+local function ocultarVentana()
+	visible = false
+	tween(mainScale, 0.25, { Scale = 0.6 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	tween(main, 0.25, { GroupTransparency = 1 })
+	task.delay(0.27, function()
+		if not visible then
+			main.Visible = false
+		end
+	end)
+end
+
+botonX.Activated:Connect(ocultarVentana)
+
+UserInputService.InputBegan:Connect(function(input, procesado)
+	if procesado then return end
+	if input.KeyCode == TECLA_MOSTRAR then
+		if visible then ocultarVentana() else mostrarVentana() end
+	end
+end)
+
+hacerArrastrable(main, cabecera)
+
+main.Position = POS_BASE + UDim2.fromOffset(0, 50)
+tween(main, 0.6, { Position = POS_BASE }, Enum.EasingStyle.Quint)
+mostrarVentana()
+
+task.spawn(function()
+	task.wait(0.35)
+	local textoFinal = "FranVisual"
+	for i = 1, #textoFinal do
+		titulo.Text = string.sub(textoFinal, 1, i)
+		task.wait(0.05)
+	end
+end)
