@@ -363,7 +363,10 @@ local function aplicarPack(pack)
 	local animator = hum:FindFirstChildOfClass("Animator")
 	if animator then
 		for _, pista in ipairs(animator:GetPlayingAnimationTracks()) do
-			pista:Stop(0)
+			-- Solo las pistas base del Animate; las armas usan otras prioridades
+			if pista.Priority == Enum.AnimationPriority.Core then
+				pista:Stop(0)
+			end
 		end
 	end
 	animate.Disabled = false
@@ -404,6 +407,9 @@ local function configurarSalto(char)
 		if nuevo == Enum.HumanoidStateType.Jumping then
 			if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 then return end
 
+			-- Con un arma/herramienta equipada no tocamos nada: que el juego maneje su animación
+			if char:FindFirstChildOfClass("Tool") then return end
+
 			local animator = hum:FindFirstChildOfClass("Animator")
 			if not animator then return end
 
@@ -417,7 +423,7 @@ local function configurarSalto(char)
 					return animator:LoadAnimation(a)
 				end)
 				if not ok or not cargada then return end
-				cargada.Priority = Enum.AnimationPriority.Action
+				cargada.Priority = Enum.AnimationPriority.Core
 				cargada.Looped = false
 				cachePistasSalto[packActual.nombre] = cargada
 				pista = cargada
