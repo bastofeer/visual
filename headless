@@ -25,9 +25,7 @@ local COL = {
 	sub = Color3.fromRGB(255, 120, 130),
 }
 
-----------------------------------------------------------------
--- Utilidades
-----------------------------------------------------------------
+
 local function tween(obj, tiempo, props, estilo, dir)
 	local tw = TweenService:Create(
 		obj,
@@ -104,9 +102,7 @@ end
 
 local avisar = function() end
 
-----------------------------------------------------------------
--- Headless (visual) - se reaplica al reaparecer
-----------------------------------------------------------------
+
 local headlessOn = false
 local cabezasConectadas = setmetatable({}, { __mode = "k" })
 
@@ -146,9 +142,7 @@ local function aplicarHeadless()
 	end
 end
 
-----------------------------------------------------------------
--- Korblox (visual) - R15 y R6, se reaplica al reaparecer
-----------------------------------------------------------------
+
 local korbloxOn = false
 local originalesKorblox = setmetatable({}, { __mode = "k" })
 
@@ -226,9 +220,7 @@ local function aplicarKorblox()
 	end
 end
 
-----------------------------------------------------------------
--- Animaciones del personaje (solo R15, solo en tu cliente)
-----------------------------------------------------------------
+
 local PACKS = {
 	{ nombre = "Mage",
 		idle1 = 707742142, idle2 = 707855907, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
@@ -340,9 +332,7 @@ local function aplicarPack(pack)
 	return true
 end
 
-----------------------------------------------------------------
--- Salto propio (el Animate del juego a veces ignora el cambio)
-----------------------------------------------------------------
+
 local conexionSalto = nil
 local cachePistasSalto = {}
 local pistaSaltoActual = nil
@@ -389,9 +379,7 @@ local function configurarSalto(char)
 	end)
 end
 
-----------------------------------------------------------------
--- Reaplicar al reaparecer (rápido, todo en paralelo)
-----------------------------------------------------------------
+
 local function reaplicarTodo()
 	if headlessOn then task.spawn(aplicarHeadless) end
 	if korbloxOn then task.spawn(aplicarKorblox) end
@@ -415,9 +403,6 @@ if player.Character then
 	task.spawn(configurarSalto, player.Character)
 end
 
-----------------------------------------------------------------
--- GUI
-----------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "FranVisual"
 screenGui.ResetOnSpawn = false
@@ -677,9 +662,6 @@ nota.Position = UDim2.fromOffset(4, 176)
 nota.TextWrapped = true
 nota.TextYAlignment = Enum.TextYAlignment.Top
 
-----------------------------------------------------------------
--- Página de animaciones (con buscador, sin emojis ni subtítulos)
-----------------------------------------------------------------
 local buscador = Instance.new("TextBox")
 buscador.Size = UDim2.new(1, 0, 0, 38)
 buscador.Position = UDim2.fromOffset(0, 0)
@@ -834,9 +816,7 @@ avisar = function(texto)
 	end)
 end
 
-----------------------------------------------------------------
--- Mostrar / ocultar
-----------------------------------------------------------------
+
 local visible = false
 
 local function mostrarVentana()
