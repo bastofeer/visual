@@ -343,6 +343,102 @@ local function mantenerPack()
 end
 
 ----------------------------------------------------------------
+-- Salto y caída propios (prioridad máxima, ganan sobre los del juego)
+----------------------------------------------------------------
+local conexionSalto = nil
+local cachePistas = {}
+local pistaActiva = nil
+local pistaSaltoRef = nil
+
+local function obtenerPista(animator, clave, id, loop)
+    local k = packActual.nombre .. clave
+    local p = cachePistas[k]
+    if p then return p end
+
+    local a = Instance.new("Animation")
+    a.AnimationId = "rbxassetid://" .. id
+    local okLoad, t = pcall(function()
+        return animator:LoadAnimation(a)
+    end)
+    if not okLoad or not t then return nil end
+
+    t.Priority = Enum.AnimationPriority.Action4
+    t.Looped = loop
+    cachePistas[k] = t
+    return t
+end
+
+local function detenerPropias(fade)
+    pistaActiva = nil
+    pistaSaltoRef = nil
+    for _, t in pairs(cachePistas) do
+        if t.IsPlaying then t:Stop(fade or 0.1) end
+    end
+end
+
+local function configurarSalto(char)
+    if conexionSalto then conexionSalto:Disconnect() end
+    cachePistas = {}
+    pistaActiva = nil
+    pistaSaltoRef = nil
+
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+    if not hum then return end
+
+    conexionSalto = hum.StateChanged:Connect(function(_, nuevo)
+        -- Sin paquete, sin R15 o con arma equipada: no tocamos nada
+        if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 or char:FindFirstChildOfClass("Tool") then
+            if pistaActiva then detenerPropias(0.1) end
+            return
+        end
+
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if not animator then return end
+
+        if nuevo == Enum.HumanoidStateType.Jumping then
+            detenerPropias(0.05)
+            local t = obtenerPista(animator, "_jump", packActual.jump, false)
+            if t then
+                pistaActiva = t
+                pistaSaltoRef = t
+                t:Play(0.1)
+            end
+
+        elseif nuevo == Enum.HumanoidStateType.Freefall then
+            local jt = pistaSaltoRef
+            if jt and jt.IsPlaying then
+                -- Termina el salto y después pasa a la caída
+                task.spawn(function()
+                    while jt.IsPlaying and hum:GetState() == Enum.HumanoidStateType.Freefall do
+                        task.wait(0.03)
+                    end
+                    if packActual and pistaActiva == jt and hum:GetState() == Enum.HumanoidStateType.Freefall then
+                        local ft = obtenerPista(animator, "_fall", packActual.fall, true)
+                        if ft then
+                            jt:Stop(0.1)
+                            pistaActiva = ft
+                            pistaSaltoRef = nil
+                            ft:Play(0.1)
+                        end
+                    end
+                end)
+            elseif not pistaActiva then
+                -- Cayendo sin haber saltado
+                local ft = obtenerPista(animator, "_fall", packActual.fall, true)
+                if ft then
+                    pistaActiva = ft
+                    ft:Play(0.1)
+                end
+            end
+
+        else
+            -- Aterrizó, corre, escala, nada, etc.: el juego retoma el control
+            if pistaActiva then detenerPropias(0.15) end
+        end
+    end)
+end
+
+----------------------------------------------------------------
 -- Vigilante: si el juego cambia una animación, se corrige al instante
 ----------------------------------------------------------------
 local function vigilarAnimate(char)
@@ -381,6 +477,7 @@ local function sincronizarArma()
     local tiene = char ~= nil and char:FindFirstChildOfClass("Tool") ~= nil
     if tiene == armaEquipada then return end
     armaEquipada = tiene
+    if tiene then detenerPropias(0) end
 
     if packActual and not aplicandoPack then
         local objetivo = nil
@@ -411,6 +508,7 @@ end
 player.CharacterAdded:Connect(function(char)
     char:WaitForChild("Humanoid", 10)
     task.spawn(vigilarAnimate, char)
+    task.spawn(configurarSalto, char)
 
     armaEquipada = false
     conectarArmas(char)
@@ -425,6 +523,7 @@ end)
 
 if player.Character then
     task.spawn(vigilarAnimate, player.Character)
+    task.spawn(configurarSalto, player.Character)
     conectarArmas(player.Character)
 end
 
@@ -487,6 +586,7 @@ local function seleccionarPack(nombre)
 
     if valido and aplicarPack(pack) then
         packActual = pack
+        detenerPropias(0.1)
     end
 
     aplicandoPack = false
