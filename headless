@@ -50,17 +50,17 @@ end
 -- Ventana
 ----------------------------------------------------------------
 local Window = WindUI:CreateWindow({
-    Title = "KEVEN HUB",
-    Author = "KEVEN HUB",
+    Title = "Fran MVS",
+    Author = "Fran MVS",
     Folder = "Nexvyr_WindUI",
     Acrylic = false,
     Transparent = false,
     NewElements = true,
     HideSearchBar = false,
-    Background = "rbxthumb://type=Asset&id=14653905878&w=420&h=420",
+    Background = "rbxthumb://type=Asset&id=3863286340&w=420&h=420",
     BackgroundImageTransparency = 0.35,
     OpenButton = {
-        Title = "KEVEN HUB",
+        Title = "Fran MVS",
         Icon = "rbxthumb://type=Asset&id=118232139384203&w=420&h=420",
         IconSize = 9,
         CornerRadius = UDim.new(1),
