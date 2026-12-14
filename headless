@@ -376,11 +376,55 @@ local function detenerPropias(fade)
     end
 end
 
+local aireActivo = false
+
+local function idNumero(id)
+    return tostring(id or ""):match("%d+")
+end
+
+-- Mientras estás en el aire, corta cualquier salto/caída que NO sea el nuestro
+-- (el del juego o el del paquete cargado por el Animate), para que nadie vea dos a la vez
+local function iniciarSilenciado(char, hum, animator)
+    if aireActivo then return end
+    aireActivo = true
+
+    task.spawn(function()
+        while packActual do
+            local st = hum:GetState()
+            if st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall then break end
+
+            local ids = {}
+            local animate = char:FindFirstChild("Animate")
+            local guardados = animate and originalesAnim[animate]
+            if guardados then
+                ids[idNumero(guardados.jump)] = true
+                ids[idNumero(guardados.fall)] = true
+            end
+            ids[tostring(packActual.jump)] = true
+            ids[tostring(packActual.fall)] = true
+
+            local propias = {}
+            for _, t in pairs(cachePistas) do propias[t] = true end
+
+            for _, pista in ipairs(animator:GetPlayingAnimationTracks()) do
+                if not propias[pista] and pista.Animation then
+                    local n = idNumero(pista.Animation.AnimationId)
+                    if n and ids[n] then pista:Stop(0) end
+                end
+            end
+
+            RunService.Heartbeat:Wait()
+        end
+        aireActivo = false
+    end)
+end
+
 local function configurarSalto(char)
     if conexionSalto then conexionSalto:Disconnect() end
     cachePistas = {}
     pistaActiva = nil
     pistaSaltoRef = nil
+    aireActivo = false
 
     local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
     if not hum then return end
@@ -394,6 +438,10 @@ local function configurarSalto(char)
 
         local animator = hum:FindFirstChildOfClass("Animator")
         if not animator then return end
+
+        if nuevo == Enum.HumanoidStateType.Jumping or nuevo == Enum.HumanoidStateType.Freefall then
+            iniciarSilenciado(char, hum, animator)
+        end
 
         if nuevo == Enum.HumanoidStateType.Jumping then
             detenerPropias(0.05)
