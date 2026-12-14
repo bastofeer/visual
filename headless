@@ -1,10 +1,12 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local player = Players.LocalPlayer
 
 local TECLA_MOSTRAR = Enum.KeyCode.RightControl
+local ESCALA = 0.78 -- tamaño de la GUI (1 = original)
 
 local COL = {
 	fondo = Color3.fromRGB(16, 10, 12),
@@ -18,27 +20,9 @@ local COL = {
 	sub = Color3.fromRGB(255, 120, 130),
 }
 
-local headlessOn = false
-
-local function aplicarHeadless()
-	local char = player.Character
-	local head = char and char:FindFirstChild("Head")
-	if not head then return end
-
-	head.Transparency = headlessOn and 1 or 0
-	for _, hijo in ipairs(head:GetChildren()) do
-		if hijo:IsA("Decal") then
-			hijo.Transparency = headlessOn and 1 or 0
-		end
-	end
-end
-
-player.CharacterAdded:Connect(function(char)
-	char:WaitForChild("Head", 10)
-	task.wait(0.5)
-	aplicarHeadless()
-end)
-
+----------------------------------------------------------------
+-- Utilidades
+----------------------------------------------------------------
 local function tween(obj, tiempo, props, estilo, dir)
 	local tw = TweenService:Create(
 		obj,
@@ -67,6 +51,20 @@ local function crearTexto(padre, texto, tam, color, fuente, tamano, alineacion)
 	l.TextXAlignment = alineacion or Enum.TextXAlignment.Left
 	l.Parent = padre
 	return l
+end
+
+local function efectoPresion(boton)
+	local escala = Instance.new("UIScale")
+	escala.Parent = boton
+	boton.MouseButton1Down:Connect(function()
+		tween(escala, 0.08, { Scale = 0.96 })
+	end)
+	boton.MouseButton1Up:Connect(function()
+		tween(escala, 0.15, { Scale = 1 }, Enum.EasingStyle.Back)
+	end)
+	boton.MouseLeave:Connect(function()
+		tween(escala, 0.15, { Scale = 1 })
+	end)
 end
 
 local function hacerArrastrable(objetivo, manija)
@@ -99,6 +97,322 @@ local function hacerArrastrable(objetivo, manija)
 	end)
 end
 
+local avisar = function() end
+
+----------------------------------------------------------------
+-- Headless (visual) - se reaplica al reaparecer
+----------------------------------------------------------------
+local headlessOn = false
+local cabezasConectadas = setmetatable({}, { __mode = "k" })
+
+local function limpiarCaras(head, valor)
+	for _, x in ipairs(head:GetChildren()) do
+		if x:IsA("Decal") then x.Transparency = valor end
+	end
+end
+
+local function aplicarHeadless()
+	local char = player.Character
+	if not char then return end
+	local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+	if not head then return end
+
+	local valor = headlessOn and 1 or 0
+	head.Transparency = valor
+	limpiarCaras(head, valor)
+
+	if headlessOn then
+		if not cabezasConectadas[head] then
+			cabezasConectadas[head] = head.ChildAdded:Connect(function(o)
+				if headlessOn and o:IsA("Decal") then
+					o.Transparency = 1
+				end
+			end)
+		end
+
+		task.spawn(function()
+			local t = os.clock()
+			while os.clock() - t < 2 and head.Parent and headlessOn do
+				head.Transparency = 1
+				limpiarCaras(head, 1)
+				task.wait(0.1)
+			end
+		end)
+	end
+end
+
+----------------------------------------------------------------
+-- Korblox (visual) - R15 y R6, se reaplica al reaparecer
+----------------------------------------------------------------
+local korbloxOn = false
+local originalesKorblox = setmetatable({}, { __mode = "k" })
+
+-- { parte, mesh, ocultar, textura }
+local LIMBS_R15 = {
+	{ "RightLowerLeg", 902942093, true },
+	{ "RightUpperLeg", 902942096, false, 902843398 },
+	{ "RightFoot", 902942089, true },
+}
+
+local function aplicarKorblox()
+	local char = player.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+
+	local cascoViejo = char:FindFirstChild("PhantomShell")
+	if cascoViejo then cascoViejo:Destroy() end
+
+	if hum.RigType == Enum.HumanoidRigType.R15 then
+		for _, info in ipairs(LIMBS_R15) do
+			local p = char:FindFirstChild(info[1]) or char:WaitForChild(info[1], 3)
+			if p and p:IsA("MeshPart") then
+				if not originalesKorblox[p] then
+					originalesKorblox[p] = {
+						MeshId = p.MeshId,
+						TextureID = p.TextureID,
+						Transparency = p.Transparency,
+					}
+				end
+				local orig = originalesKorblox[p]
+
+				if korbloxOn then
+					p.MeshId = "http://www.roblox.com/asset/?id=" .. info[2]
+					if info[3] then p.Transparency = 1 end
+					if info[4] then p.TextureID = "http://roblox.com/asset/?id=" .. info[4] end
+				else
+					p.MeshId = orig.MeshId
+					p.TextureID = orig.TextureID
+					p.Transparency = orig.Transparency
+				end
+			end
+		end
+	else
+		local base = char:FindFirstChild("Right Leg") or char:WaitForChild("Right Leg", 3)
+		if not base then return end
+
+		if not korbloxOn then
+			base.Transparency = 0
+			return
+		end
+
+		base.Transparency = 1
+
+		local shell = Instance.new("Part")
+		shell.Name = "PhantomShell"
+		shell.Size = Vector3.new(1, 2, 1)
+		shell.CanCollide = false
+		shell.Massless = true
+		shell.Transparency = 1
+		shell.CFrame = base.CFrame * CFrame.new(0, 0.75, 0)
+		shell.Parent = char
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = shell
+		weld.Part1 = base
+		weld.Parent = shell
+
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = "http://www.roblox.com/asset/?id=902942093"
+		mesh.TextureId = "http://roblox.com/asset/?id=902843398"
+		mesh.Scale = Vector3.new(0.85, 1.25, 0.85)
+		mesh.Parent = shell
+	end
+end
+
+----------------------------------------------------------------
+-- Animaciones del personaje (solo R15, solo en tu cliente)
+----------------------------------------------------------------
+local PACKS = {
+	{ nombre = "Mage",
+		idle1 = 707742142, idle2 = 707855907, walk = 707897309, run = 707861613, jump = 707853694, fall = 707829716, climb = 707826056 },
+	{ nombre = "Ninja",
+		idle1 = 656117400, idle2 = 656118341, walk = 656121766, run = 656118852, jump = 656117878, fall = 656115606, climb = 656114359 },
+	{ nombre = "Zombie",
+		idle1 = 616158929, idle2 = 616160636, walk = 616168032, run = 616163682, jump = 616161997, fall = 616157476, climb = 616156119 },
+	{ nombre = "Levitación",
+		idle1 = 616006778, idle2 = 616008087, walk = 616013216, run = 616010382, jump = 616008936, fall = 616005863, climb = 616003713 },
+	{ nombre = "Robot",
+		idle1 = 616088211, idle2 = 616089559, walk = 616095330, run = 616091570, jump = 616090535, fall = 616087089, climb = 616086039 },
+	{ nombre = "Stylish",
+		idle1 = 616136790, idle2 = 616138447, walk = 616146177, run = 616140816, jump = 616139451, fall = 616134815, climb = 616133594 },
+	{ nombre = "Superhéroe",
+		idle1 = 616111295, idle2 = 616113536, walk = 616122287, run = 616117076, jump = 616115533, fall = 616108001, climb = 616104706 },
+	{ nombre = "Cartoony",
+		idle1 = 742637544, idle2 = 742638445, walk = 742640026, run = 742638842, jump = 742637942, fall = 742637151, climb = 742636889 },
+	{ nombre = "Caballero",
+		idle1 = 657595757, idle2 = 657568135, walk = 657552124, run = 657564596, jump = 658409194, fall = 657600338, climb = 658360781 },
+	{ nombre = "Vampiro",
+		idle1 = 1083445855, idle2 = 1083450166, walk = 1083473930, run = 1083462077, jump = 1083455352, fall = 1083443587, climb = 1083439238 },
+}
+
+local SLOTS = {
+	{ "idle", "Animation1", "idle1" },
+	{ "idle", "Animation2", "idle2" },
+	{ "walk", "WalkAnim", "walk" },
+	{ "run", "RunAnim", "run" },
+	{ "jump", "JumpAnim", "jump" },
+	{ "fall", "FallAnim", "fall" },
+	{ "climb", "ClimbAnim", "climb" },
+}
+
+local originalesAnim = setmetatable({}, { __mode = "k" })
+local validados = {}
+local packActual = nil
+local aplicandoPack = false
+
+-- Comprueba que todas las animaciones del pack existan antes de aplicarlas
+local function validarPack(pack)
+	if validados[pack.nombre] ~= nil then
+		return validados[pack.nombre]
+	end
+
+	local instancias = {}
+	for _, slot in ipairs(SLOTS) do
+		local a = Instance.new("Animation")
+		a.AnimationId = "rbxassetid://" .. pack[slot[3]]
+		table.insert(instancias, a)
+	end
+
+	local fallo = false
+	pcall(function()
+		ContentProvider:PreloadAsync(instancias, function(_, estado)
+			if estado == Enum.AssetFetchStatus.Failure then
+				fallo = true
+			end
+		end)
+	end)
+
+	for _, a in ipairs(instancias) do a:Destroy() end
+
+	validados[pack.nombre] = not fallo
+	return not fallo
+end
+
+local function aplicarPack(pack)
+	local char = player.Character
+	local animate = char and (char:FindFirstChild("Animate") or char:WaitForChild("Animate", 5))
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+	if not animate or not hum then
+		avisar("Personaje no listo")
+		return false
+	end
+
+	if pack and hum.RigType ~= Enum.HumanoidRigType.R15 then
+		avisar("Las animaciones necesitan R15")
+		return false
+	end
+
+	originalesAnim[animate] = originalesAnim[animate] or {}
+	local guardados = originalesAnim[animate]
+
+	for _, slot in ipairs(SLOTS) do
+		local carpeta = animate:FindFirstChild(slot[1])
+		local anim = carpeta and carpeta:FindFirstChild(slot[2])
+		if anim then
+			if guardados[slot[3]] == nil then
+				guardados[slot[3]] = anim.AnimationId
+			end
+			if pack then
+				anim.AnimationId = "rbxassetid://" .. pack[slot[3]]
+			else
+				anim.AnimationId = guardados[slot[3]]
+			end
+		end
+	end
+
+	animate.Disabled = true
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, pista in ipairs(animator:GetPlayingAnimationTracks()) do
+			pista:Stop(0)
+		end
+	end
+	animate.Disabled = false
+
+	return true
+end
+
+----------------------------------------------------------------
+-- Salto propio (el Animate del juego a veces ignora el cambio)
+----------------------------------------------------------------
+local conexionSalto = nil
+local cachePistasSalto = {}
+local pistaSaltoActual = nil
+
+local function configurarSalto(char)
+	if conexionSalto then conexionSalto:Disconnect() end
+	cachePistasSalto = {}
+	pistaSaltoActual = nil
+
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+
+	conexionSalto = hum.StateChanged:Connect(function(_, nuevo)
+		if nuevo == Enum.HumanoidStateType.Jumping then
+			if not packActual or hum.RigType ~= Enum.HumanoidRigType.R15 then return end
+
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if not animator then return end
+
+			if pistaSaltoActual then pistaSaltoActual:Stop(0.1) end
+
+			local pista = cachePistasSalto[packActual.nombre]
+			if not pista then
+				local a = Instance.new("Animation")
+				a.AnimationId = "rbxassetid://" .. packActual.jump
+				local ok, cargada = pcall(function()
+					return animator:LoadAnimation(a)
+				end)
+				if not ok or not cargada then return end
+				cargada.Priority = Enum.AnimationPriority.Action
+				cargada.Looped = false
+				cachePistasSalto[packActual.nombre] = cargada
+				pista = cargada
+			end
+
+			pistaSaltoActual = pista
+			pista:Play(0.1)
+		elseif nuevo ~= Enum.HumanoidStateType.Freefall then
+			if pistaSaltoActual then
+				pistaSaltoActual:Stop(0.15)
+				pistaSaltoActual = nil
+			end
+		end
+	end)
+end
+
+----------------------------------------------------------------
+-- Reaplicar al reaparecer (rápido, todo en paralelo)
+----------------------------------------------------------------
+local function reaplicarTodo()
+	if headlessOn then task.spawn(aplicarHeadless) end
+	if korbloxOn then task.spawn(aplicarKorblox) end
+	if packActual then task.spawn(aplicarPack, packActual) end
+end
+
+player.CharacterAdded:Connect(function(char)
+	task.spawn(configurarSalto, char)
+
+	char:WaitForChild("Humanoid", 10)
+
+	-- Inmediato
+	reaplicarTodo()
+
+	-- Refuerzos cortos por si el juego carga la ropa/animaciones después
+	task.delay(0.3, reaplicarTodo)
+	task.delay(1, reaplicarTodo)
+end)
+
+if player.Character then
+	task.spawn(configurarSalto, player.Character)
+end
+
+----------------------------------------------------------------
+-- GUI
+----------------------------------------------------------------
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "FranVisual"
 screenGui.ResetOnSpawn = false
@@ -112,20 +426,20 @@ local POS_BASE = UDim2.new(0.5, 0, 0.5, 0)
 local main = Instance.new("CanvasGroup")
 main.Name = "Principal"
 main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.Size = UDim2.fromOffset(280, 170)
+main.Size = UDim2.fromOffset(380, 500)
 main.Position = POS_BASE
 main.BackgroundColor3 = COL.fondo
 main.BorderSizePixel = 0
 main.GroupTransparency = 1
 main.Parent = screenGui
-redondear(main, 16)
+redondear(main, 18)
 
 local mainScale = Instance.new("UIScale")
-mainScale.Scale = 0.6
+mainScale.Scale = ESCALA * 0.6
 mainScale.Parent = main
 
 local borde = Instance.new("UIStroke")
-borde.Thickness = 2
+borde.Thickness = 2.5
 borde.Color = Color3.new(1, 1, 1)
 borde.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 borde.Parent = main
@@ -144,23 +458,24 @@ TweenService:Create(
 	{ Rotation = 360 }
 ):Play()
 
+-- Cabecera
 local cabecera = Instance.new("Frame")
-cabecera.Size = UDim2.new(1, 0, 0, 52)
+cabecera.Size = UDim2.new(1, 0, 0, 64)
 cabecera.BackgroundColor3 = COL.barra
 cabecera.BorderSizePixel = 0
 cabecera.Parent = main
 
-local titulo = crearTexto(cabecera, "", UDim2.new(1, -110, 0, 24),
-	COL.texto, Enum.Font.GothamBold, 18)
-titulo.Position = UDim2.fromOffset(16, 8)
+local titulo = crearTexto(cabecera, "", UDim2.new(1, -130, 0, 28),
+	COL.texto, Enum.Font.GothamBold, 22)
+titulo.Position = UDim2.fromOffset(20, 10)
 
-local subtitulo = crearTexto(cabecera, "Headless", UDim2.new(1, -110, 0, 16),
-	COL.sub, Enum.Font.GothamMedium, 12)
-subtitulo.Position = UDim2.fromOffset(16, 29)
+local subtitulo = crearTexto(cabecera, "Headless", UDim2.new(1, -130, 0, 18),
+	COL.sub, Enum.Font.GothamMedium, 13)
+subtitulo.Position = UDim2.fromOffset(20, 38)
 
 local lineaAcento = Instance.new("Frame")
 lineaAcento.Size = UDim2.new(1, 0, 0, 2)
-lineaAcento.Position = UDim2.new(0, 0, 0, 52)
+lineaAcento.Position = UDim2.new(0, 0, 0, 64)
 lineaAcento.BorderSizePixel = 0
 lineaAcento.BackgroundColor3 = Color3.new(1, 1, 1)
 lineaAcento.Parent = main
@@ -170,16 +485,17 @@ gLinea.Color = ColorSequence.new(COL.acento, COL.acento2)
 gLinea.Parent = lineaAcento
 
 local botonX = Instance.new("TextButton")
-botonX.Size = UDim2.fromOffset(70, 28)
-botonX.Position = UDim2.new(1, -82, 0, 12)
+botonX.Size = UDim2.fromOffset(80, 32)
+botonX.Position = UDim2.new(1, -96, 0, 16)
 botonX.BackgroundColor3 = COL.off
 botonX.Text = "Cerrar"
 botonX.TextColor3 = COL.texto
 botonX.Font = Enum.Font.GothamBold
-botonX.TextSize = 13
+botonX.TextSize = 14
 botonX.AutoButtonColor = false
 botonX.Parent = cabecera
-redondear(botonX, 8)
+redondear(botonX, 9)
+efectoPresion(botonX)
 
 botonX.MouseEnter:Connect(function()
 	tween(botonX, 0.15, { BackgroundColor3 = COL.acento })
@@ -188,69 +504,340 @@ botonX.MouseLeave:Connect(function()
 	tween(botonX, 0.15, { BackgroundColor3 = COL.off })
 end)
 
-local tarjeta = Instance.new("TextButton")
-tarjeta.Size = UDim2.new(1, -32, 0, 60)
-tarjeta.Position = UDim2.fromOffset(16, 70)
-tarjeta.BackgroundColor3 = COL.tarjeta
-tarjeta.Text = ""
-tarjeta.AutoButtonColor = false
-tarjeta.Parent = main
-redondear(tarjeta, 12)
+-- Pestañas
+local ANCHO_TAB = 174
 
-local nombre = crearTexto(tarjeta, "HeadVisual", UDim2.new(1, -90, 1, 0),
-	COL.texto, Enum.Font.GothamBold, 17)
-nombre.Position = UDim2.fromOffset(16, 0)
+local tabItems = Instance.new("TextButton")
+tabItems.Size = UDim2.fromOffset(ANCHO_TAB, 38)
+tabItems.Position = UDim2.fromOffset(16, 74)
+tabItems.BackgroundTransparency = 1
+tabItems.Text = "Items"
+tabItems.TextColor3 = COL.texto
+tabItems.Font = Enum.Font.GothamBold
+tabItems.TextSize = 16
+tabItems.AutoButtonColor = false
+tabItems.Parent = main
 
-local pista = Instance.new("Frame")
-pista.Size = UDim2.fromOffset(50, 26)
-pista.AnchorPoint = Vector2.new(1, 0.5)
-pista.Position = UDim2.new(1, -14, 0.5, 0)
-pista.BackgroundColor3 = COL.off
-pista.BorderSizePixel = 0
-pista.Parent = tarjeta
-redondear(pista, 13)
+local tabAnim = Instance.new("TextButton")
+tabAnim.Size = UDim2.fromOffset(ANCHO_TAB, 38)
+tabAnim.Position = UDim2.fromOffset(190, 74)
+tabAnim.BackgroundTransparency = 1
+tabAnim.Text = "Animaciones"
+tabAnim.TextColor3 = COL.sub
+tabAnim.Font = Enum.Font.GothamBold
+tabAnim.TextSize = 16
+tabAnim.AutoButtonColor = false
+tabAnim.Parent = main
 
-local perilla = Instance.new("Frame")
-perilla.Size = UDim2.fromOffset(20, 20)
-perilla.AnchorPoint = Vector2.new(0, 0.5)
-perilla.Position = UDim2.new(0, 3, 0.5, 0)
-perilla.BackgroundColor3 = COL.texto
-perilla.BorderSizePixel = 0
-perilla.Parent = pista
-redondear(perilla, 10)
+local indicador = Instance.new("Frame")
+indicador.Size = UDim2.fromOffset(ANCHO_TAB, 3)
+indicador.Position = UDim2.fromOffset(16, 112)
+indicador.BackgroundColor3 = COL.acento
+indicador.BorderSizePixel = 0
+indicador.Parent = main
+redondear(indicador, 2)
 
-local function actualizarUI()
-	tween(perilla, 0.3, {
-		Position = headlessOn and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-	}, Enum.EasingStyle.Back)
-	tween(pista, 0.25, { BackgroundColor3 = headlessOn and COL.acento or COL.off })
+-- Páginas
+local PAG_X, PAG_Y = 16, 126
+
+local function crearPagina()
+	local p = Instance.new("CanvasGroup")
+	p.Size = UDim2.new(1, -32, 0, 338)
+	p.Position = UDim2.fromOffset(PAG_X, PAG_Y)
+	p.BackgroundTransparency = 1
+	p.BorderSizePixel = 0
+	p.Parent = main
+	return p
 end
 
-tarjeta.Activated:Connect(function()
-	headlessOn = not headlessOn
-	aplicarHeadless()
-	actualizarUI()
+local paginaItems = crearPagina()
+local paginaAnim = crearPagina()
+paginaAnim.Visible = false
+paginaAnim.GroupTransparency = 1
+
+local paginas = { paginaItems, paginaAnim }
+local paginaActual = 1
+
+local function irAPagina(n)
+	if n == paginaActual then return end
+	local vieja = paginas[paginaActual]
+	local nueva = paginas[n]
+	paginaActual = n
+
+	tween(indicador, 0.35, {
+		Position = UDim2.fromOffset(n == 1 and 16 or 190, 112),
+	}, Enum.EasingStyle.Back)
+	tween(tabItems, 0.2, { TextColor3 = n == 1 and COL.texto or COL.sub })
+	tween(tabAnim, 0.2, { TextColor3 = n == 2 and COL.texto or COL.sub })
+
+	tween(vieja, 0.15, { GroupTransparency = 1 })
+	task.delay(0.15, function()
+		if paginaActual ~= n then return end
+		for i, p in ipairs(paginas) do
+			if i ~= n then p.Visible = false end
+		end
+		nueva.Position = UDim2.fromOffset(PAG_X, PAG_Y + 18)
+		nueva.GroupTransparency = 1
+		nueva.Visible = true
+		tween(nueva, 0.3, {
+			GroupTransparency = 0,
+			Position = UDim2.fromOffset(PAG_X, PAG_Y),
+		})
+	end)
+end
+
+tabItems.Activated:Connect(function() irAPagina(1) end)
+tabAnim.Activated:Connect(function() irAPagina(2) end)
+
+-- Interruptor (tarjeta con switch)
+local function crearInterruptor(padre, texto, posY, alCambiar)
+	local activo = false
+
+	local tarjeta = Instance.new("TextButton")
+	tarjeta.Size = UDim2.new(1, 0, 0, 72)
+	tarjeta.Position = UDim2.fromOffset(0, posY)
+	tarjeta.BackgroundColor3 = COL.tarjeta
+	tarjeta.Text = ""
+	tarjeta.AutoButtonColor = false
+	tarjeta.Parent = padre
+	redondear(tarjeta, 14)
+	efectoPresion(tarjeta)
+
+	local nombre = crearTexto(tarjeta, texto, UDim2.new(1, -110, 1, 0),
+		COL.texto, Enum.Font.GothamBold, 19)
+	nombre.Position = UDim2.fromOffset(20, 0)
+
+	local pista = Instance.new("Frame")
+	pista.Size = UDim2.fromOffset(58, 30)
+	pista.AnchorPoint = Vector2.new(1, 0.5)
+	pista.Position = UDim2.new(1, -18, 0.5, 0)
+	pista.BackgroundColor3 = COL.off
+	pista.BorderSizePixel = 0
+	pista.Parent = tarjeta
+	redondear(pista, 15)
+
+	local perilla = Instance.new("Frame")
+	perilla.Size = UDim2.fromOffset(24, 24)
+	perilla.AnchorPoint = Vector2.new(0, 0.5)
+	perilla.Position = UDim2.new(0, 3, 0.5, 0)
+	perilla.BackgroundColor3 = COL.texto
+	perilla.BorderSizePixel = 0
+	perilla.Parent = pista
+	redondear(perilla, 12)
+
+	local function poner(valor)
+		activo = valor
+		tween(perilla, 0.3, {
+			Position = valor and UDim2.new(1, -27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+		}, Enum.EasingStyle.Back)
+		tween(pista, 0.25, { BackgroundColor3 = valor and COL.acento or COL.off })
+	end
+
+	tarjeta.Activated:Connect(function()
+		local nuevo = not activo
+		local resultado = alCambiar(nuevo)
+		if resultado == false then return end
+		poner(nuevo)
+	end)
+
+	tarjeta.MouseEnter:Connect(function()
+		tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjetaHover })
+	end)
+	tarjeta.MouseLeave:Connect(function()
+		tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjeta })
+	end)
+
+	return poner
+end
+
+crearInterruptor(paginaItems, "HeadVisual", 6, function(valor)
+	headlessOn = valor
+	task.spawn(aplicarHeadless)
+	return true
 end)
 
-tarjeta.MouseEnter:Connect(function()
-	tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjetaHover })
-end)
-tarjeta.MouseLeave:Connect(function()
-	tween(tarjeta, 0.15, { BackgroundColor3 = COL.tarjeta })
+crearInterruptor(paginaItems, "KorbloxVisual", 90, function(valor)
+	korbloxOn = valor
+	task.spawn(aplicarKorblox)
+	return true
 end)
 
+local nota = crearTexto(paginaItems, "Los items son solo visuales: nadie más los ve.",
+	UDim2.new(1, 0, 0, 40), COL.sub, Enum.Font.Gotham, 13)
+nota.Position = UDim2.fromOffset(4, 176)
+nota.TextWrapped = true
+nota.TextYAlignment = Enum.TextYAlignment.Top
+
+----------------------------------------------------------------
+-- Página de animaciones (con buscador, sin emojis ni subtítulos)
+----------------------------------------------------------------
+local buscador = Instance.new("TextBox")
+buscador.Size = UDim2.new(1, 0, 0, 38)
+buscador.Position = UDim2.fromOffset(0, 0)
+buscador.BackgroundColor3 = COL.tarjeta
+buscador.Text = ""
+buscador.PlaceholderText = "Buscar animación..."
+buscador.PlaceholderColor3 = COL.sub
+buscador.TextColor3 = COL.texto
+buscador.Font = Enum.Font.GothamMedium
+buscador.TextSize = 15
+buscador.TextXAlignment = Enum.TextXAlignment.Left
+buscador.ClearTextOnFocus = false
+buscador.Parent = paginaAnim
+redondear(buscador, 10)
+
+local paddingBuscador = Instance.new("UIPadding")
+paddingBuscador.PaddingLeft = UDim.new(0, 14)
+paddingBuscador.Parent = buscador
+
+local trazoBuscador = Instance.new("UIStroke")
+trazoBuscador.Color = COL.acento
+trazoBuscador.Thickness = 1.5
+trazoBuscador.Transparency = 0.8
+trazoBuscador.Parent = buscador
+
+buscador.Focused:Connect(function()
+	tween(trazoBuscador, 0.2, { Transparency = 0 })
+end)
+buscador.FocusLost:Connect(function()
+	tween(trazoBuscador, 0.2, { Transparency = 0.8 })
+end)
+
+local lista = Instance.new("ScrollingFrame")
+lista.Size = UDim2.new(1, 0, 1, -46)
+lista.Position = UDim2.fromOffset(0, 46)
+lista.BackgroundTransparency = 1
+lista.BorderSizePixel = 0
+lista.ScrollBarThickness = 4
+lista.ScrollBarImageColor3 = COL.acento
+lista.CanvasSize = UDim2.new()
+lista.AutomaticCanvasSize = Enum.AutomaticSize.Y
+lista.Parent = paginaAnim
+
+local distribucion = Instance.new("UIListLayout")
+distribucion.Padding = UDim.new(0, 8)
+distribucion.SortOrder = Enum.SortOrder.LayoutOrder
+distribucion.Parent = lista
+
+local botonesPack = {}
+
+local function marcarPack(nombre)
+	for n, datos in pairs(botonesPack) do
+		local activo = n == nombre
+		tween(datos.trazo, 0.25, { Transparency = activo and 0 or 0.85 })
+		tween(datos.punto, 0.25, { TextTransparency = activo and 0 or 1 })
+	end
+end
+
+local entradas = {
+	{ nombre = "Original", pack = nil },
+}
+for _, p in ipairs(PACKS) do
+	table.insert(entradas, { nombre = p.nombre, pack = p })
+end
+
+for i, entrada in ipairs(entradas) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -10, 0, 44)
+	b.LayoutOrder = i
+	b.BackgroundColor3 = COL.tarjeta
+	b.Text = ""
+	b.AutoButtonColor = false
+	b.Parent = lista
+	redondear(b, 12)
+	efectoPresion(b)
+
+	local trazo = Instance.new("UIStroke")
+	trazo.Color = COL.acento
+	trazo.Thickness = 2
+	trazo.Transparency = 0.85
+	trazo.Parent = b
+
+	local nombre = crearTexto(b, entrada.nombre, UDim2.new(1, -70, 1, 0),
+		COL.texto, Enum.Font.GothamBold, 17)
+	nombre.Position = UDim2.fromOffset(18, 0)
+
+	local punto = crearTexto(b, "●", UDim2.fromOffset(30, 44),
+		COL.acento, Enum.Font.GothamBold, 18, Enum.TextXAlignment.Center)
+	punto.Position = UDim2.new(1, -44, 0, 0)
+	punto.TextTransparency = 1
+
+	botonesPack[entrada.nombre] = { trazo = trazo, punto = punto, boton = b }
+
+	b.MouseEnter:Connect(function()
+		tween(b, 0.15, { BackgroundColor3 = COL.tarjetaHover })
+	end)
+	b.MouseLeave:Connect(function()
+		tween(b, 0.15, { BackgroundColor3 = COL.tarjeta })
+	end)
+
+	b.Activated:Connect(function()
+		if aplicandoPack then return end
+		aplicandoPack = true
+
+		local valido = true
+		if entrada.pack then
+			avisar("Cargando...")
+			valido = validarPack(entrada.pack)
+		end
+
+		if not valido then
+			avisar(entrada.nombre .. " no está disponible")
+		elseif aplicarPack(entrada.pack) then
+			packActual = entrada.pack
+			marcarPack(entrada.nombre)
+			avisar(entrada.nombre .. " aplicada")
+		end
+
+		aplicandoPack = false
+	end)
+end
+
+marcarPack("Original")
+
+buscador:GetPropertyChangedSignal("Text"):Connect(function()
+	local filtro = string.lower(buscador.Text)
+	for _, entrada in ipairs(entradas) do
+		local datos = botonesPack[entrada.nombre]
+		datos.boton.Visible = filtro == ""
+			or string.find(string.lower(entrada.nombre), filtro, 1, true) ~= nil
+	end
+end)
+
+-- Aviso inferior
+local avisoLabel = crearTexto(main, "", UDim2.new(1, -32, 0, 20),
+	COL.sub, Enum.Font.GothamMedium, 13, Enum.TextXAlignment.Center)
+avisoLabel.Position = UDim2.fromOffset(16, 472)
+avisoLabel.TextTransparency = 1
+
+local avisoId = 0
+avisar = function(texto)
+	avisoId += 1
+	local id = avisoId
+	avisoLabel.Text = texto
+	avisoLabel.TextTransparency = 0
+	task.delay(3, function()
+		if id == avisoId then
+			tween(avisoLabel, 0.4, { TextTransparency = 1 })
+		end
+	end)
+end
+
+----------------------------------------------------------------
+-- Mostrar / ocultar
+----------------------------------------------------------------
 local visible = false
 
 local function mostrarVentana()
 	visible = true
 	main.Visible = true
-	tween(mainScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+	tween(mainScale, 0.5, { Scale = ESCALA }, Enum.EasingStyle.Back)
 	tween(main, 0.4, { GroupTransparency = 0 })
 end
 
 local function ocultarVentana()
 	visible = false
-	tween(mainScale, 0.25, { Scale = 0.6 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	tween(mainScale, 0.25, { Scale = ESCALA * 0.6 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 	tween(main, 0.25, { GroupTransparency = 1 })
 	task.delay(0.27, function()
 		if not visible then
@@ -270,6 +857,7 @@ end)
 
 hacerArrastrable(main, cabecera)
 
+-- Animación de entrada
 main.Position = POS_BASE + UDim2.fromOffset(0, 50)
 tween(main, 0.6, { Position = POS_BASE }, Enum.EasingStyle.Quint)
 mostrarVentana()
