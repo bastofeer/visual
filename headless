@@ -343,6 +343,37 @@ local function mantenerPack()
 end
 
 ----------------------------------------------------------------
+-- Vigilante: si el juego cambia una animación, se corrige al instante
+----------------------------------------------------------------
+local function vigilarAnimate(char)
+    local animate = char:WaitForChild("Animate", 10)
+    local hum = char:WaitForChild("Humanoid", 10)
+    if not animate or not hum then return end
+
+    for _, slot in ipairs(SLOTS) do
+        local carpeta = animate:WaitForChild(slot[1], 5)
+        local anim = carpeta and carpeta:WaitForChild(slot[2], 5)
+        if anim then
+            anim:GetPropertyChangedSignal("AnimationId"):Connect(function()
+                if not packActual or armaEquipada or aplicandoPack then return end
+                if hum.RigType ~= Enum.HumanoidRigType.R15 then return end
+                local deseado = "rbxassetid://" .. packActual[slot[3]]
+                if anim.AnimationId ~= deseado then
+                    anim.AnimationId = deseado
+                end
+            end)
+        end
+    end
+
+    -- Justo al saltar, se comprueba que la animación de salto siga siendo la del paquete
+    hum.StateChanged:Connect(function(_, nuevo)
+        if nuevo == Enum.HumanoidStateType.Jumping then
+            pcall(mantenerPack)
+        end
+    end)
+end
+
+----------------------------------------------------------------
 -- Arma equipada: se usan las animaciones originales del juego
 ----------------------------------------------------------------
 local function sincronizarArma()
@@ -379,6 +410,7 @@ end
 
 player.CharacterAdded:Connect(function(char)
     char:WaitForChild("Humanoid", 10)
+    task.spawn(vigilarAnimate, char)
 
     armaEquipada = false
     conectarArmas(char)
@@ -392,6 +424,7 @@ player.CharacterAdded:Connect(function(char)
 end)
 
 if player.Character then
+    task.spawn(vigilarAnimate, player.Character)
     conectarArmas(player.Character)
 end
 
