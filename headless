@@ -50,7 +50,7 @@ local Window = WindUI:CreateWindow({
     Transparent = false,
     NewElements = true,
     HideSearchBar = false,
-    Background = "rbxthumb://type=Asset&id=73620435&w=420&h=420",
+    Background = "rbxthumb://type=Asset&id=6999203729&w=420&h=420",
     BackgroundImageTransparency = 0.35,
     OpenButton = {
         Title = "Fran MVS",
@@ -73,7 +73,7 @@ local Tabs = {
     Animaciones = Window:Tab({ Title = "Animaciones", Icon = "solar:smile-circle-bold" }),
     Sonidos = Window:Tab({ Title = "Sonidos", Icon = "solar:speaker-bold" }),
     Vis = Window:Tab({ Title = "Visuales", Icon = "solar:eye-bold" }),
-    KillAll = Window:Tab({ Title = "Kill All", Icon = "solar:danger-triangle-bold" }),
+    KillAll = Window:Tab({ Title = "Kill", Icon = "solar:danger-triangle-bold" }),
 }
 
 local headlessOn = false
@@ -108,7 +108,6 @@ end
 local korbloxOn = false
 local originalesKorblox = setmetatable({}, { __mode = "k" })
 
--- { parte, mesh, ocultar, textura }
 local LIMBS_R15 = {
     { "RightLowerLeg", 902942093, true },
     { "RightUpperLeg", 902942096, false, 902843398 },
@@ -182,7 +181,6 @@ local function aplicarKorblox()
     end
 end
 
--- Comprueba que el juego no haya revertido el Korblox
 local function mantenerKorblox()
     if not korbloxOn then return end
     local char = player.Character
@@ -211,13 +209,11 @@ player.CharacterAdded:Connect(function(char)
 
     reaplicarTodo()
 
-    -- Refuerzos por si el juego carga la ropa después
     task.delay(0.3, reaplicarTodo)
     task.delay(1, reaplicarTodo)
     task.delay(2.5, reaplicarTodo)
 end)
 
--- Mantener los efectos (el juego puede revertirlos en partida)
 local hubActivo = true
 task.spawn(function()
     while hubActivo do
@@ -765,7 +761,6 @@ end
 for _, p in ipairs(Players:GetPlayers()) do HookKillPlayer(p) end
 Players.PlayerAdded:Connect(HookKillPlayer)
 
--- Silenciar el sonido original de las armas cuando "Recarga + disparo" está activo
 local OriginalGunVolumes = {}
 local HookedGunSounds = setmetatable({}, { __mode = "k" })
 
